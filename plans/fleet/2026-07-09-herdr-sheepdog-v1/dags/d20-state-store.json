@@ -35,7 +35,7 @@
       "reviewer": "codex-frontier-reviewer",
       "thinking": "medium",
       "edgeGateStatus": "passed",
-      "commitSha": "27a1740",
+      "commitSha": "27a1740de196fca1c72a7c073d2519705c809d17",
       "artifactPointer": "internal/state/generate.go, internal/state/internal/gen/main.go, internal/state/gen/{table,model}/*.go, internal/state/gen_test.go, go.mod, go.sum",
       "reviewVerdict": "pass",
       "needsDb": true,
