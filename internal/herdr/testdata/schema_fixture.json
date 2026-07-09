@@ -1,0 +1,57 @@
+{
+  "assumptions": [
+    "The local herdr CLI checked during planning is v0.7.1 and has no `herdr api schema` subcommand; this fixture is hand-authored from plans/herdr-sheepdog/SPEC.mdx.",
+    "Transport is newline-delimited JSON over Unix sockets.",
+    "RPC calls use one request and one response per connection; subscriptions use a separate persistent connection."
+  ],
+  "request": {
+    "id": "schema-1",
+    "method": "events.subscribe",
+    "params": {
+      "sessions": ["default"]
+    }
+  },
+  "response": {
+    "id": "schema-1",
+    "result": {
+      "sessions": [
+        {
+          "name": "default",
+          "agents": [
+            {
+              "id": "agent-1",
+              "pane_id": "workspace:pane",
+              "status": "working"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "error_response": {
+    "id": "schema-1",
+    "error": {
+      "code": 404,
+      "message": "not found"
+    }
+  },
+  "event": {
+    "event": "pane.agent_status_changed",
+    "session": "default",
+    "data": {
+      "id": "agent-1",
+      "pane_id": "workspace:pane",
+      "status": "blocked"
+    }
+  },
+  "known_methods": ["events.subscribe", "session.snapshot"],
+  "known_events": [
+    "session.snapshot",
+    "pane.agent_status_changed",
+    "pane.agent_detected",
+    "pane.created",
+    "pane.moved",
+    "events.subscription_started"
+  ],
+  "known_agent_statuses": ["working", "blocked"]
+}
