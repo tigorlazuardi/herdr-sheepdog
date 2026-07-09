@@ -2,7 +2,7 @@
   "dagId": "d20-state-store",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d20-state-store",
-  "updatedAt": "2026-07-09T23:26:28+07:00",
+  "updatedAt": "2026-07-09T23:30:29+07:00",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -34,14 +34,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "medium",
-      "edgeGateStatus": "running",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "27a1740",
+      "artifactPointer": "internal/state/generate.go, internal/state/internal/gen/main.go, internal/state/gen/{table,model}/*.go, internal/state/gen_test.go, go.mod, go.sum",
+      "reviewVerdict": "pass",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "make generate-check",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t03-leases-retention",
@@ -51,7 +51,7 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
+      "edgeGateStatus": "running",
       "commitSha": null,
       "artifactPointer": null,
       "reviewVerdict": null,
