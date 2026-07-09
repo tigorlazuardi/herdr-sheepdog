@@ -44,11 +44,15 @@ generate-check:
 	@before="$$(mktemp)"; \
 	after="$$(mktemp)"; \
 	trap 'rm -f "$$before" "$$after"' EXIT; \
-	git diff --binary -- . > "$$before"; \
+	git status --porcelain=v1 --untracked-files=all -- . > "$$before"; \
 	go generate ./...; \
-	git diff --binary -- . > "$$after"; \
+	git status --porcelain=v1 --untracked-files=all -- . > "$$after"; \
 	if ! cmp -s "$$before" "$$after"; then \
 		echo "generated files drifted; run go generate ./... and review the diff"; \
+		echo "status before:"; \
+		cat "$$before"; \
+		echo "status after:"; \
+		cat "$$after"; \
 		git diff -- .; \
 		exit 1; \
 	fi
