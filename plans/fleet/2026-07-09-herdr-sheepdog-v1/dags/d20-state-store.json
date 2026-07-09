@@ -2,7 +2,7 @@
   "dagId": "d20-state-store",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d20-state-store",
-  "updatedAt": "2026-07-09T23:18:42+07:00",
+  "updatedAt": "2026-07-09T23:26:28+07:00",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -17,14 +17,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "running",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "f7ea59bffeb0b7e537ee53d16b7ce1dc9e27ddb8",
+      "artifactPointer": "internal/state/{state.go,state_test.go,migrations/0001_init.sql}, go.mod, go.sum",
+      "reviewVerdict": "pass",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "go test ./internal/state/... -run \"Test(Migration|Schema|Newer)\"",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t02-jet",
@@ -34,7 +34,7 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "medium",
-      "edgeGateStatus": "open",
+      "edgeGateStatus": "running",
       "commitSha": null,
       "artifactPointer": null,
       "reviewVerdict": null,
