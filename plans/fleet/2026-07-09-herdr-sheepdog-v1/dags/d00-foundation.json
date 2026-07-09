@@ -2,7 +2,7 @@
   "dagId": "d00-foundation",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d00-foundation",
-  "updatedAt": "2026-07-09T22:06:10+07:00",
+  "updatedAt": "2026-07-09T22:14:26+07:00",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-worker",
@@ -34,14 +34,14 @@
       "worker": "codex-worker",
       "reviewer": "codex-reviewer",
       "thinking": "medium",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "41b0a03baa760e29922a02ca13b5d458f0c6422f",
+      "artifactPointer": "internal/testkit/{binharness,fakeherdr,sqlitetest,clock,executor}",
+      "reviewVerdict": "pass",
       "needsDb": false,
       "needsBrowser": false,
       "checkCommand": "go test ./internal/testkit/...",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t03-ci",
