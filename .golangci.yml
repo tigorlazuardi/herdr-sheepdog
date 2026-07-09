@@ -1,0 +1,18 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    # errcheck: catch dropped errors at process and IO boundaries.
+    - errcheck
+    # govet: keep the standard compiler-adjacent analyzers in CI.
+    - govet
+    # ineffassign: small codebase, so dead assignments should always be fixed.
+    - ineffassign
+    # staticcheck: broad, high-signal correctness/style checks without turning on every linter.
+    - staticcheck
+    # unused: fail dead exported/private code early while the foundation is still tiny.
+    - unused
+
+formatters:
+  enable: []

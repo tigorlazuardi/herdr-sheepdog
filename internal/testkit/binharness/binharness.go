@@ -49,7 +49,7 @@ func (h Harness) Run(ctx context.Context, opts RunOptions) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("create build dir: %w", err)
 	}
-	defer os.RemoveAll(buildDir)
+	defer cleanupDir(buildDir)
 
 	binaryPath := filepath.Join(buildDir, filepath.Base(strings.TrimSuffix(opts.PackagePath, "/")))
 	if err := h.build(ctx, opts.PackagePath, binaryPath); err != nil {
@@ -130,4 +130,8 @@ func exitCode(err error) int {
 		return exitErr.ExitCode()
 	}
 	return -1
+}
+
+func cleanupDir(path string) {
+	_ = os.RemoveAll(path)
 }

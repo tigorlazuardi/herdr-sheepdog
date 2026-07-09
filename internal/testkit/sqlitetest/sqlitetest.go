@@ -27,7 +27,7 @@ func Open(t testing.TB) *TempDB {
 	path := filepath.Join(dir, "state.sqlite")
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
-		os.RemoveAll(dir)
+		cleanupDir(dir)
 		t.Fatalf("open sqlite database: %v", err)
 	}
 
@@ -54,4 +54,8 @@ func (db *TempDB) MustFileExist() error {
 		return fmt.Errorf("stat sqlite file: %w", err)
 	}
 	return nil
+}
+
+func cleanupDir(path string) {
+	_ = os.RemoveAll(path)
 }

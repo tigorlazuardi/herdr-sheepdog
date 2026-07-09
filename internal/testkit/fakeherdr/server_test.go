@@ -27,10 +27,10 @@ func TestServerHandlesRequestResponse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Start returned error: %v", err)
 	}
-	defer server.Close()
+	defer closeServer(t, server)
 
 	conn := dial(t, server.SocketPath())
-	defer conn.Close()
+	defer closeNetConn(t, conn)
 
 	if _, err := conn.Write([]byte("{\"message\":\"ping\"}\n")); err != nil {
 		t.Fatalf("Write returned error: %v", err)
@@ -58,10 +58,10 @@ func TestServerPushesAsyncMessages(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Start returned error: %v", err)
 	}
-	defer server.Close()
+	defer closeServer(t, server)
 
 	clientConn := dial(t, server.SocketPath())
-	defer clientConn.Close()
+	defer closeNetConn(t, clientConn)
 
 	if _, err := clientConn.Write([]byte("{\"subscribe\":true}\n")); err != nil {
 		t.Fatalf("Write returned error: %v", err)
@@ -90,7 +90,7 @@ func TestServerReportsReadErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Start returned error: %v", err)
 	}
-	defer server.Close()
+	defer closeServer(t, server)
 
 	conn := dial(t, server.SocketPath())
 	if _, err := conn.Write([]byte("{\"broken\":true}")); err != nil {
@@ -128,4 +128,18 @@ func readLine(t *testing.T, conn net.Conn) string {
 		t.Fatalf("ReadString returned error: %v", err)
 	}
 	return strings.TrimSpace(line)
+}
+
+func closeServer(t *testing.T, server *Server) {
+	t.Helper()
+	if err := server.Close(); err != nil {
+		t.Fatalf("Close returned error: %v", err)
+	}
+}
+
+func closeNetConn(t *testing.T, conn net.Conn) {
+	t.Helper()
+	if err := conn.Close(); err != nil {
+		t.Fatalf("Close returned error: %v", err)
+	}
 }

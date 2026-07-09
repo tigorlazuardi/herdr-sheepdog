@@ -50,7 +50,7 @@ func Start(handler Handler) (*Server, error) {
 	path := filepath.Join(dir, "herdr.sock")
 	listener, err := net.Listen("unix", path)
 	if err != nil {
-		os.RemoveAll(dir)
+		cleanupDir(dir)
 		return nil, fmt.Errorf("listen on unix socket: %w", err)
 	}
 
@@ -143,7 +143,7 @@ func (c *Connection) Close() error {
 
 func (s *Server) acceptLoop(dir string) {
 	defer s.wg.Done()
-	defer os.RemoveAll(dir)
+	defer cleanupDir(dir)
 
 	for {
 		conn, err := s.listener.Accept()
@@ -177,7 +177,7 @@ func (s *Server) acceptLoop(dir string) {
 
 func (s *Server) serveConnection(conn *Connection) {
 	defer s.wg.Done()
-	defer conn.Close()
+	defer closeConnection(conn)
 
 	reader := bufio.NewReader(conn.conn)
 	for {
@@ -240,4 +240,12 @@ func bytesTrimSpace(frame []byte) []byte {
 		frame = frame[1:]
 	}
 	return frame
+}
+
+func cleanupDir(path string) {
+	_ = os.RemoveAll(path)
+}
+
+func closeConnection(conn *Connection) {
+	_ = conn.Close()
 }
