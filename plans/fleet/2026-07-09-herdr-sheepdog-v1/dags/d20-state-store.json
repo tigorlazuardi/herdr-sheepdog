@@ -2,7 +2,7 @@
   "dagId": "d20-state-store",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d20-state-store",
-  "updatedAt": null,
+  "updatedAt": "2026-07-09T23:18:42+07:00",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -17,7 +17,7 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
+      "edgeGateStatus": "running",
       "commitSha": null,
       "artifactPointer": null,
       "reviewVerdict": null,
