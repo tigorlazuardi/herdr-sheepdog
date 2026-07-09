@@ -45,7 +45,7 @@ generate-check:
 	after="$$(mktemp)"; \
 	trap 'rm -f "$$before" "$$after"' EXIT; \
 	git status --porcelain=v1 --untracked-files=all -- . > "$$before"; \
-	go generate ./...; \
+	go generate ./... || { echo "go generate failed"; exit 1; }; \
 	git status --porcelain=v1 --untracked-files=all -- . > "$$after"; \
 	if ! cmp -s "$$before" "$$after"; then \
 		echo "generated files drifted; run go generate ./... and review the diff"; \
