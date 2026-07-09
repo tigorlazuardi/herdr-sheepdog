@@ -2,7 +2,7 @@
   "dagId": "d10-herdr-config-cli",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d10-herdr-config-cli",
-  "updatedAt": null,
+  "updatedAt": "2026-07-09T23:25:32+07:00",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -17,14 +17,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "28a9e0432e4b06c54d6e7bb5e40e6f2d1778237e",
+      "artifactPointer": "28a9e0432e4b06c54d6e7bb5e40e6f2d1778237e — internal/herdr/{client.go,protocol.go,errors.go,client_test.go}, internal/herdr/testdata/schema_fixture.json",
+      "reviewVerdict": "pass",
       "needsDb": false,
       "needsBrowser": false,
       "checkCommand": "go test ./internal/herdr/...",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t02-config-cli",
@@ -61,7 +61,14 @@
       "acceptanceResult": null
     }
   ],
-  "assumptions": [],
+  "assumptions": [
+    {
+      "context": "t01-protocol: no live herdr api schema command available (installed herdr 0.7.1 has no `api schema` subcommand)",
+      "decision": "hand-authored JSON schema fixture at internal/herdr/testdata/schema_fixture.json from SPEC.mdx; live-schema diff test skips gracefully via exec.LookPath/herdr api schema when unavailable, never fails build",
+      "rationale": "SPEC testing decisions explicitly treat real Herdr integration as optional/release-time, not mandatory CI gate; fixture keeps struct/wire shape pinned and testable without live binary support",
+      "reversible": true
+    }
+  ],
   "escalations": [],
   "knowledgeDelta": []
 }
