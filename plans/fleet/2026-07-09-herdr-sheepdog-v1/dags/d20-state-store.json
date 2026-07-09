@@ -1,0 +1,67 @@
+{
+  "dagId": "d20-state-store",
+  "schemaVersion": 2,
+  "branch": "fleet/herdr-sheepdog-v1/d20-state-store",
+  "updatedAt": null,
+  "reportsTo": "captain",
+  "assignment": {
+    "worker": "codex-frontier-worker",
+    "reviewer": "codex-frontier-reviewer",
+    "upgradedFromPlan": false,
+    "upgradeReason": null
+  },
+  "tasks": [
+    {
+      "taskId": "t01-migrations",
+      "dependsOn": [],
+      "worker": "codex-frontier-worker",
+      "reviewer": "codex-frontier-reviewer",
+      "thinking": "high",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": true,
+      "needsBrowser": false,
+      "checkCommand": "go test ./internal/state/... -run \"Test(Migration|Schema|Newer)\"",
+      "acceptanceResult": null
+    },
+    {
+      "taskId": "t02-jet",
+      "dependsOn": [
+        "t01-migrations"
+      ],
+      "worker": "codex-frontier-worker",
+      "reviewer": "codex-frontier-reviewer",
+      "thinking": "medium",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": true,
+      "needsBrowser": false,
+      "checkCommand": "make generate-check",
+      "acceptanceResult": null
+    },
+    {
+      "taskId": "t03-leases-retention",
+      "dependsOn": [
+        "t02-jet"
+      ],
+      "worker": "codex-frontier-worker",
+      "reviewer": "codex-frontier-reviewer",
+      "thinking": "high",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": true,
+      "needsBrowser": false,
+      "checkCommand": "make test-state",
+      "acceptanceResult": null
+    }
+  ],
+  "assumptions": [],
+  "escalations": [],
+  "knowledgeDelta": []
+}

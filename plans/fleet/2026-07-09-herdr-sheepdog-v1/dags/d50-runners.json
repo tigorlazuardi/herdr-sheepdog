@@ -1,0 +1,67 @@
+{
+  "dagId": "d50-runners",
+  "schemaVersion": 2,
+  "branch": "fleet/herdr-sheepdog-v1/d50-runners",
+  "updatedAt": null,
+  "reportsTo": "captain",
+  "assignment": {
+    "worker": "codex-frontier-worker",
+    "reviewer": "codex-frontier-reviewer",
+    "upgradedFromPlan": false,
+    "upgradeReason": null
+  },
+  "tasks": [
+    {
+      "taskId": "t01-hook-reconcile",
+      "dependsOn": [],
+      "worker": "codex-frontier-worker",
+      "reviewer": "codex-frontier-reviewer",
+      "thinking": "high",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": true,
+      "needsBrowser": false,
+      "checkCommand": "go test ./internal/runner/... -run \"Test(Hook|Reconcile|Overdue)\"",
+      "acceptanceResult": null
+    },
+    {
+      "taskId": "t02-daemon",
+      "dependsOn": [
+        "t01-hook-reconcile"
+      ],
+      "worker": "codex-frontier-worker",
+      "reviewer": "codex-frontier-reviewer",
+      "thinking": "high",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": true,
+      "needsBrowser": false,
+      "checkCommand": "go test ./internal/runner/... -run \"Test(Daemon|Reconnect|Snapshot|Dedupe|Move)\"",
+      "acceptanceResult": null
+    },
+    {
+      "taskId": "t03-concurrent",
+      "dependsOn": [
+        "t02-daemon"
+      ],
+      "worker": "codex-frontier-worker",
+      "reviewer": "codex-frontier-reviewer",
+      "thinking": "high",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": true,
+      "needsBrowser": false,
+      "checkCommand": "make test-runners",
+      "acceptanceResult": null
+    }
+  ],
+  "assumptions": [],
+  "escalations": [],
+  "knowledgeDelta": []
+}

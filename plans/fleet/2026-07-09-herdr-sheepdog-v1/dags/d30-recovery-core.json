@@ -1,0 +1,67 @@
+{
+  "dagId": "d30-recovery-core",
+  "schemaVersion": 2,
+  "branch": "fleet/herdr-sheepdog-v1/d30-recovery-core",
+  "updatedAt": null,
+  "reportsTo": "captain",
+  "assignment": {
+    "worker": "codex-frontier-worker",
+    "reviewer": "codex-frontier-reviewer",
+    "upgradedFromPlan": false,
+    "upgradeReason": null
+  },
+  "tasks": [
+    {
+      "taskId": "t01-policy",
+      "dependsOn": [],
+      "worker": "codex-frontier-worker",
+      "reviewer": "codex-frontier-reviewer",
+      "thinking": "high",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": true,
+      "needsBrowser": false,
+      "checkCommand": "go test ./internal/recovery/... -run \"Test(Policy|Episode|Override|Exhaustion)\"",
+      "acceptanceResult": null
+    },
+    {
+      "taskId": "t02-safety",
+      "dependsOn": [
+        "t01-policy"
+      ],
+      "worker": "codex-frontier-worker",
+      "reviewer": "codex-frontier-reviewer",
+      "thinking": "high",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": true,
+      "needsBrowser": false,
+      "checkCommand": "go test ./internal/recovery/... -run \"Test(JIT|Identity|Confirmation|Attempt|Concurrency)\"",
+      "acceptanceResult": null
+    },
+    {
+      "taskId": "t03-core-integration",
+      "dependsOn": [
+        "t02-safety"
+      ],
+      "worker": "codex-frontier-worker",
+      "reviewer": "codex-frontier-reviewer",
+      "thinking": "high",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": true,
+      "needsBrowser": false,
+      "checkCommand": "make test-recovery",
+      "acceptanceResult": null
+    }
+  ],
+  "assumptions": [],
+  "escalations": [],
+  "knowledgeDelta": []
+}

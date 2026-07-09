@@ -1,0 +1,67 @@
+{
+  "dagId": "d10-herdr-config-cli",
+  "schemaVersion": 2,
+  "branch": "fleet/herdr-sheepdog-v1/d10-herdr-config-cli",
+  "updatedAt": null,
+  "reportsTo": "captain",
+  "assignment": {
+    "worker": "codex-frontier-worker",
+    "reviewer": "codex-frontier-reviewer",
+    "upgradedFromPlan": false,
+    "upgradeReason": null
+  },
+  "tasks": [
+    {
+      "taskId": "t01-protocol",
+      "dependsOn": [],
+      "worker": "codex-frontier-worker",
+      "reviewer": "codex-frontier-reviewer",
+      "thinking": "high",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": false,
+      "needsBrowser": false,
+      "checkCommand": "go test ./internal/herdr/...",
+      "acceptanceResult": null
+    },
+    {
+      "taskId": "t02-config-cli",
+      "dependsOn": [
+        "t01-protocol"
+      ],
+      "worker": "codex-frontier-worker",
+      "reviewer": "codex-frontier-reviewer",
+      "thinking": "medium",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": false,
+      "needsBrowser": false,
+      "checkCommand": "go test ./internal/config/... ./internal/command/...",
+      "acceptanceResult": null
+    },
+    {
+      "taskId": "t03-observability",
+      "dependsOn": [
+        "t02-config-cli"
+      ],
+      "worker": "codex-frontier-worker",
+      "reviewer": "codex-frontier-reviewer",
+      "thinking": "medium",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": false,
+      "needsBrowser": false,
+      "checkCommand": "make test-herdr-cli",
+      "acceptanceResult": null
+    }
+  ],
+  "assumptions": [],
+  "escalations": [],
+  "knowledgeDelta": []
+}

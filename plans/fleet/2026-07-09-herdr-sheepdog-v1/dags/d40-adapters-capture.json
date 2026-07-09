@@ -1,0 +1,67 @@
+{
+  "dagId": "d40-adapters-capture",
+  "schemaVersion": 2,
+  "branch": "fleet/herdr-sheepdog-v1/d40-adapters-capture",
+  "updatedAt": null,
+  "reportsTo": "captain",
+  "assignment": {
+    "worker": "codex-frontier-worker",
+    "reviewer": "codex-frontier-reviewer",
+    "upgradedFromPlan": false,
+    "upgradeReason": null
+  },
+  "tasks": [
+    {
+      "taskId": "t01-adapters",
+      "dependsOn": [],
+      "worker": "codex-frontier-worker",
+      "reviewer": "codex-frontier-reviewer",
+      "thinking": "high",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": true,
+      "needsBrowser": false,
+      "checkCommand": "go test ./internal/adapter/...",
+      "acceptanceResult": null
+    },
+    {
+      "taskId": "t02-injection",
+      "dependsOn": [
+        "t01-adapters"
+      ],
+      "worker": "codex-frontier-worker",
+      "reviewer": "codex-frontier-reviewer",
+      "thinking": "high",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": true,
+      "needsBrowser": false,
+      "checkCommand": "go test ./internal/inject/...",
+      "acceptanceResult": null
+    },
+    {
+      "taskId": "t03-capture",
+      "dependsOn": [
+        "t02-injection"
+      ],
+      "worker": "codex-frontier-worker",
+      "reviewer": "codex-frontier-reviewer",
+      "thinking": "high",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": true,
+      "needsBrowser": false,
+      "checkCommand": "make test-adapters-capture",
+      "acceptanceResult": null
+    }
+  ],
+  "assumptions": [],
+  "escalations": [],
+  "knowledgeDelta": []
+}

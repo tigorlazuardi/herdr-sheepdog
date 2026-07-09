@@ -1,0 +1,67 @@
+{
+  "dagId": "d70-release-acceptance",
+  "schemaVersion": 2,
+  "branch": "fleet/herdr-sheepdog-v1/d70-release-acceptance",
+  "updatedAt": null,
+  "reportsTo": "captain",
+  "assignment": {
+    "worker": "codex-frontier-worker",
+    "reviewer": "codex-frontier-reviewer",
+    "upgradedFromPlan": false,
+    "upgradeReason": null
+  },
+  "tasks": [
+    {
+      "taskId": "t01-release",
+      "dependsOn": [],
+      "worker": "codex-frontier-worker",
+      "reviewer": "codex-frontier-reviewer",
+      "thinking": "high",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": true,
+      "needsBrowser": false,
+      "checkCommand": "make release-check",
+      "acceptanceResult": null
+    },
+    {
+      "taskId": "t02-supply-docs",
+      "dependsOn": [
+        "t01-release"
+      ],
+      "worker": "codex-frontier-worker",
+      "reviewer": "codex-frontier-reviewer",
+      "thinking": "medium",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": true,
+      "needsBrowser": false,
+      "checkCommand": "make supply-chain-check",
+      "acceptanceResult": null
+    },
+    {
+      "taskId": "t03-acceptance",
+      "dependsOn": [
+        "t02-supply-docs"
+      ],
+      "worker": "codex-frontier-worker",
+      "reviewer": "codex-frontier-reviewer",
+      "thinking": "high",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": true,
+      "needsBrowser": false,
+      "checkCommand": "make verify && make acceptance",
+      "acceptanceResult": null
+    }
+  ],
+  "assumptions": [],
+  "escalations": [],
+  "knowledgeDelta": []
+}

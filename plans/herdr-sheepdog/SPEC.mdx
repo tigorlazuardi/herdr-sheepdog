@@ -1,0 +1,320 @@
+---
+title: Herdr Sheepdog v1
+description: Product and behavioral contract for safely resuming recognized agent rate limits and transient failures through a Herdr plugin.
+status: accepted
+date: 2026-07-09
+---
+
+# Herdr Sheepdog v1
+
+## Problem Statement
+
+People running coding agents in Herdr lose time when an otherwise autonomous agent parks at a rate-limit banner or transient provider/network failure. The pane may remain silent for hours, so event-only automation can miss the moment when work can resume. Existing recovery tooling covers Claude Code only, runs as a standalone daemon, and embeds Claude-specific detection, timing, credentials, and terminal interaction in otherwise reusable orchestration.
+
+Users need a Herdr-native plugin that keeps Supported Agents moving without ever treating a permission approval, request for human input, unknown blocked state, or unsupported terminal UI as authorization to inject input. Recovery must survive missed events, process restarts, laptop sleep, pane moves, and concurrent Hook Worker, Reconcile Run, and optional Daemon activity.
+
+## Solution
+
+Sheepdog is a Herdr plugin for Linux and macOS. It recognizes an explicit allowlist of Resumable Failures through tested per-agent adapters, beginning with Claude Code and Codex. It reacts quickly through Herdr status and lifecycle hooks, performs scheduled Reconcile Runs as the always-on safety net, and optionally runs a long-lived Daemon for scoped output subscriptions and lower latency.
+
+All Recovery Runners use one recovery coordinator backed by SQLite and per-target Recovery Leases. A runner reads current Herdr evidence, classifies it through the matching adapter, schedules or attempts recovery under a bounded Retry Policy, and performs full just-in-time revalidation before any input is sent. A resume attempt succeeds only when the same Recovery Target returns to Herdr's `working` state.
+
+Agents without a tested adapter remain Observe-Only. Sheepdog may notify and help the user create an explicit, local, previewed, redacted Evidence Capture, but it never injects input into those agents.
+
+<Decision title="Use hooks plus an external scheduler as the baseline" status="accepted">
+Herdr plugin v1 has event-hook commands but no plugin autostart scheduler. Short-lived Hook Workers provide fast reactions, while an OS user scheduler triggers Reconcile Runs that recover silent or missed episodes. The scheduler remains active even when the optional Daemon runs.
+</Decision>
+
+<Decision title="Coordinate Recovery Runners through SQLite" status="accepted">
+Hook Workers, Reconcile Runs, and the optional Daemon share a versioned SQLite database in the plugin state directory. Transactional, expiring Recovery Leases ensure at most one runner may evaluate and potentially resume a Recovery Target at a time.
+</Decision>
+
+<Decision title="Permit injection only through tested adapters" status="accepted">
+A Herdr-detected agent is not automatically a Supported Agent. Unknown agents and unknown blocked conditions are Observe-Only. Similarity to Claude Code or Codex is never sufficient to reuse their interaction sequence.
+</Decision>
+
+<Decision title="Use Go 1.26 as a static single-binary stack" status="accepted">
+CI and releases initially pin Go 1.26.5. Normal verification and artifacts set `CGO_ENABLED=0`; race instrumentation may use CGO only in native CI jobs.
+</Decision>
+
+<Decision title="Use modernc SQLite with Goose and committed Go-Jet output" status="accepted">
+`database/sql` plus `modernc.org/sqlite` owns runtime access, embedded Goose forward migrations own schema evolution, and generated Go-Jet tables/models stay internal to state.
+</Decision>
+
+<Decision title="Use typed raw Unix-socket Herdr communication" status="accepted">
+RPC and subscriptions use minimal handwritten structs checked against `herdr api schema`; unknown safety semantics fail closed.
+</Decision>
+
+<Decision title="Ship verified prebuilt binaries" status="accepted">
+GitHub releases cover Linux and macOS on amd64 and arm64 with checksums, SBOMs, provenance, strict size gates, and an MIT distribution; source build remains a development fallback.
+</Decision>
+
+## User Stories
+
+1. As a Herdr user, I want a rate-limited Supported Agent to resume after its reset time, so that autonomous work continues without me watching the pane.
+2. As a Herdr user, I want a Supported Agent parked on a transient provider/network failure to receive one immediate recovery attempt, so that short glitches clear quickly.
+3. As a Herdr user, I want failed transient recovery to enter bounded backoff, so that an outage cannot create an injection loop.
+4. As a Herdr user, I want Retry Policy defaults to be safe out of the box, so that installation does not require tuning.
+5. As a Herdr user, I want retry delay, backoff sequence, maximum attempts, maximum wait, safety margin, and confirmation window configurable globally and per agent, so that provider behavior can be represented accurately.
+6. As a Herdr user, I want to set a one-time `resume-at` or `resume-after` value for an active Failure Episode, so that information unavailable to Sheepdog can improve recovery timing.
+7. As a Herdr user, I want a One-Shot Override to affect timing only, so that it cannot authorize an unknown condition or Observe-Only Agent.
+8. As a security-conscious user, I want permission approvals and human-input prompts excluded from Resumable Failures, so that Sheepdog never grants approval on my behalf.
+9. As a security-conscious user, I want unknown blocked conditions left untouched, so that ambiguity fails closed.
+10. As a security-conscious user, I want Sheepdog to re-read target identity, adapter identity, Failure Episode evidence, and parked-banner evidence immediately before injection, so that stale classifications cannot trigger input.
+11. As a user who manually intervenes, I want changed identity or evidence to supersede the old Failure Episode without penalty, so that Sheepdog does not continue an obsolete recovery.
+12. As a user who manually clears the problem, I want the agent's return to `working` to close the episode regardless of who caused it, so that Sheepdog relies on observable outcomes rather than guessed input provenance.
+13. As a user, I want an injection transport success to remain unconfirmed until the same Recovery Target returns to `working`, so that status reflects actual recovery.
+14. As a user, I want an unconfirmed attempt to consume Retry Policy only when input was actually injected, so that races and cancelled validations do not exhaust retries.
+15. As a user, I want exhausted episodes marked Needs Attention, so that permanent failures stop retrying.
+16. As a user, I want one deduplicated Herdr notification per exhausted Failure Episode, so that I notice failures without alert spam.
+17. As a user, I want status output to show reason, attempt count, due time, adapter, and available actions, so that I can diagnose and act.
+18. As a user, I want to acknowledge Needs Attention explicitly, so that handled episodes leave the active queue.
+19. As a user, I want Hook Workers to react to agent status and pane lifecycle events, so that common failures are classified promptly.
+20. As a user, I want scheduled Reconcile Runs to inspect every live agent pane, including waiting panes, so that silent panes are never forgotten.
+21. As a user, I want the scheduler to remain active while the optional Daemon runs, so that daemon failure cannot create a monitoring blind spot.
+22. As a user, I want an optional Daemon to subscribe to scoped output matches, so that supported failures can be detected with lower latency.
+23. As a user, I want a plugin action to set up the scheduler explicitly, so that installation is understandable and reversible.
+24. As a Linux user, I want scheduler setup to install a systemd user timer only after preview and confirmation, so that Sheepdog can reconcile without root privileges.
+25. As a macOS user, I want scheduler setup to install a launchd user agent only after preview and confirmation, so that Sheepdog can reconcile after login.
+26. As a user, I want scheduler status and removal actions, so that lifecycle problems are diagnosable and setup is reversible.
+27. As a laptop user, I want one overdue check after sleep or offline time, so that recovery occurs without replaying every missed timer tick.
+28. As a user, I want all due times stored as UTC wall-clock times, so that restart and sleep handling remains deterministic.
+29. As a user with moving panes, I want recovery state to follow a proven stable terminal identity across workspace moves, so that public pane-ID changes do not lose recovery.
+30. As a user, I want Sheepdog to reclassify instead of heuristically correlating when stable identity is unavailable, so that state cannot attach to the wrong terminal.
+31. As a user with concurrent events, I want an expiring Recovery Lease per Recovery Target, so that Hook Worker, Reconcile Run, and Daemon cannot double-inject.
+32. As a user, I want lease recovery after a crashed process, so that an abandoned claim cannot block a pane forever.
+33. As a user, I want Claude Code supported from captured, tested banner and interaction fixtures, so that its recovery matches known TUI behavior.
+34. As a user, I want Codex supported from its own captured, tested fixtures, so that Claude-specific assumptions do not leak across adapters.
+35. As a user of another Herdr-supported agent, I want it marked Observe-Only, so that Sheepdog never guesses its banner or submit mechanics.
+36. As an adapter contributor, I want an explicit Evidence Capture flow for an Observe-Only Agent, so that support can be added from real evidence.
+37. As a privacy-conscious user, I want Evidence Capture limited to the bottom detection region, so that unrelated scrollback is excluded.
+38. As a privacy-conscious user, I want local redaction and preview before an Evidence Capture is saved, so that secrets and personal content can be removed.
+39. As a privacy-conscious user, I want captures stored user-only under plugin state and never uploaded automatically, so that local terminal content remains under my control.
+40. As a contributor, I want a second human approval before moving an Evidence Capture into the repository, so that local capture does not imply publication consent.
+41. As a user, I want Sheepdog to avoid reading agent credentials or configuration for provider APIs, so that v1 follows least privilege.
+42. As a user, I want exact reset timing parsed from verified banner evidence when available, so that Sheepdog can wait accurately without credentials.
+43. As a user, I want bounded fallback timing when a recognized rate limit has no reset time, so that automation remains useful but cannot retry forever.
+44. As an operator, I want completed episode metadata retained for 30 days or 1,000 episodes, whichever limit is reached first, so that diagnosis remains possible without unbounded storage.
+45. As an operator, I want active and Needs Attention episodes excluded from automatic purge, so that unresolved work is not hidden.
+46. As a privacy-conscious operator, I want episode history to omit screen and prompt content, so that routine diagnostics do not persist terminal data.
+47. As an operator, I want retention configurable, so that local operational needs can adjust the defaults.
+48. As an operator, I want Evidence Capture retention managed separately and never purged silently, so that explicit artifacts are not unexpectedly lost.
+49. As a plugin installer, I want plugin config stored in Herdr's plugin config directory and runtime state in its plugin state directory, so that managed source checkouts remain immutable.
+50. As a plugin installer, I want one global configuration with per-agent sections, so that precedence remains simple.
+51. As a plugin installer, I want the manifest version to be the release source of truth, so that displayed and packaged versions cannot drift.
+52. As an operator, I want structured logs for recovery decisions and state transitions, so that failures can be diagnosed without screen content.
+53. As an operator, I want local structured logs with stable correlation attributes across Recovery Runners, SQLite, and Herdr calls, so that decisions are diagnosable without a network observability backend.
+54. As an operator, I want versioned JSON status with local SQLite aggregates for classifications, attempts, outcomes, active episodes, and operation latency, so that reliability can be inspected safely.
+55. As a maintainer, I want the plugin behavior tested through one black-box seam against a fake Herdr server, so that tests assert user-visible behavior rather than private implementation.
+56. As a maintainer, I want scheduler definitions contract-tested and smoke-tested on their target OS, so that systemd and launchd setup remain valid.
+57. As a maintainer, I want fixtures and behavioral tests from `herdr-claude-retry` carried forward, so that production-earned fixes are not lost.
+58. As a maintainer, I want one owner for each Recovery Target's state machine, so that daemon and monitor state cannot diverge.
+59. As a maintainer, I want Herdr RPC calls to respect one-shot connection behavior and persistent event subscriptions to use a dedicated connection, so that reconnect behavior is reliable.
+60. As a maintainer, I want reconnect to bootstrap from `session.snapshot` before subscribing, so that local runtime state starts from an authoritative view.
+61. As a maintainer, I want replayed lifecycle events deduplicated and live targets verified, so that stale pane events cannot create work.
+62. As a maintainer, I want resume interaction to send real key events rather than embedded newlines, so that bracketed-paste behavior cannot strand text in an input box.
+63. As a maintainer, I want each adapter to own its resume sequence, strict evidence, parked check, and reset parser, so that agent-specific behavior stays outside the core.
+64. As a maintainer, I want scheduler setup changes previewed and reversible, so that OS-level configuration remains an explicit user action.
+65. As a Windows user, I want v1 to state that Windows is unsupported, so that lack of Task Scheduler and named-pipe validation is not mistaken for compatibility.
+
+## Implementation Decisions
+
+### Product and safety boundary
+
+- Resumable Failure is an allowlisted classification, not a synonym for Herdr `blocked`.
+- v1 recognizes only rate limits and transient provider/network failures with strict, fixture-backed adapter evidence.
+- Permission approvals, requests for human input, unknown blocked states, and Observe-Only Agents never authorize injection.
+- Claude Code and Codex are the initial Supported Agents. Each requires independent fixtures for canonical banners, bottom-region parked evidence, reset-time parsing, transient errors, and resume interaction.
+- v1 does not read credentials, inspect agent account configuration, or call provider usage APIs.
+
+### Runtime topology
+
+- Manifest event hooks launch short-lived Hook Workers for `pane.agent_status_changed`, `pane.agent_detected`, `pane.created`, and `pane.moved`.
+- An external OS user Scheduler launches Reconcile Runs. Every run checks all live agent panes, including panes already waiting.
+- An optional Daemon bootstraps with `session.snapshot`, maintains a dedicated raw-socket `events.subscribe` connection, and adds scoped output-match subscriptions. It is an accelerator, not a baseline dependency.
+- Scheduler remains active when Daemon is active.
+- Typed raw Unix-socket calls are primary for all Herdr RPC and subscriptions. Minimal handwritten protocol structs are checked against a fixture generated from `herdr api schema`; additive unknown fields are tolerated, while unknown safety enums or events fail closed.
+- RPC handling respects Herdr's one-response-per-connection behavior. A dedicated subscription connection has independent reconnect and resnapshot behavior. Sessions default explicitly to `["default"]`, and persisted state is session-namespaced.
+
+### Recovery coordination and state
+
+- SQLite in `HERDR_PLUGIN_STATE_DIR` is the sole recovery-state authority, accessed through `database/sql` and `modernc.org/sqlite`.
+- Database operation uses WAL mode, short transactions, and a busy timeout. Embedded Goose SQL forward migrations are schema authority; every stateful command runs `up` before side effects, fails closed on migration error, never runs `down` at runtime, and rejects a database newer than the binary. Go-Jet SQLite generated tables/models are committed but remain internal to the state package; generation uses a temporary migrated database and CI rejects regeneration drift.
+- Recovery Lease is an expiring transactional claim scoped to a Recovery Target. Only the holder may classify and potentially inject.
+- Stable Herdr terminal identity is the primary Recovery Target identity; current pane ID is a mutable address.
+- A proven `pane.moved` identity transition atomically updates current address. Without stable identity, old state is superseded and the new pane is classified independently; heuristic correlation is forbidden.
+- Failure Episode records classification, adapter, timing source, state, attempts, due time, last outcome, and notification/acknowledgement state, but no screen or prompt content.
+- Completed episode metadata retention defaults to 30 days or 1,000 episodes, whichever bound is reached first. Active and Needs Attention episodes are retained. Evidence Captures have separate lifecycle.
+
+### Recovery behavior
+
+- Rate Limit with a parsed reset waits until reset plus configurable safety margin.
+- Rate Limit without a parsed reset follows configurable bounded Retry Policy with sane defaults. The intended default progression is 1, 2, 5, and 10 minutes, capped at 15-minute spacing, with an explicit maximum-attempt and maximum-wait boundary finalized during implementation validation.
+- Transient Failure gets at most one immediate attempt per Failure Episode, then uses bounded Retry Policy.
+- One-Shot Override accepts an absolute `resume-at` or relative `resume-after` time for one active, already recognized Failure Episode. It cannot change classification or adapter authorization.
+- Full just-in-time revalidation occurs while holding the lease immediately before injection: stable target identity, current pane address, agent identity, adapter, Failure Episode evidence, and parked state must all still match.
+- Resume interaction is owned by the adapter. Text submission uses Herdr real key events; embedded newline is not considered submission.
+- An attempt increments only after injection begins. Cancelled validation and lost target do not consume an attempt.
+- Confirmed Recovery requires the same Recovery Target to report `working` within a configurable confirmation window.
+- Transport success or banner disappearance alone is unconfirmed. Confirmation timeout records a failed attempt and advances Retry Policy.
+- Changed identity or evidence supersedes the episode. A user can acknowledge Needs Attention explicitly.
+- Exhaustion transitions to Needs Attention and emits one deduplicated Herdr notification per Failure Episode.
+- UTC wall-clock timestamps persist due times. After sleep/offline time, concurrent runners collapse into one overdue check through the lease; missed ticks are not replayed.
+
+### Configuration and actions
+
+- User-editable strict sparse TOML overrides live under `HERDR_PLUGIN_CONFIG_DIR`, decoded with `pelletier/go-toml/v2`; compiled defaults fill omitted values and unknown keys fail validation. `config defaults`, `config explain`, and `config validate` expose effective policy. Only authoritative `HERDR_*` inputs and process environment required by the platform are read; environment variables do not override policy.
+- Configuration is global with per-agent sections. Workspace-local configuration is out of scope.
+- The `urfave/cli` tree includes `scheduler setup|status|remove|update`, `daemon start|status|stop`, `config defaults|explain|validate`, `status`, `check-now`, `resume-at`, `resume-after`, `acknowledge`, and `capture`.
+- Scheduler setup previews exact user-level changes and requires explicit confirmation. Linux uses systemd user units/timers; macOS uses launchd agents. Scheduler is always active; Daemon is only an accelerator. Setup atomically copies a stable executable to `HERDR_PLUGIN_STATE_DIR/bin/sheepdog`; status detects version drift and `scheduler update` explicitly replaces it. Removal is reversible.
+- Plugin manifest is the release-version source of truth. Tags, binary version injection, and packaged manifest must match under strict SemVer/schema guards.
+
+### Observe-Only and capture behavior
+
+- A detected agent without a tested adapter is Observe-Only and receives no injected input.
+- Observe-Only notification is deduplicated to avoid repeated noise.
+- Evidence Capture is action-triggered, limited to the bottom detection region, locally redacted, previewed before save, stored with user-only permissions, and never uploaded.
+- Moving a capture into repository fixtures is a separate human-approved action.
+
+### Observability
+
+- Sheepdog uses `log/slog` only: JSON Lines by default and optional text, always on stderr; command results remain on stdout. It exposes no OpenTelemetry spans or metrics, Prometheus endpoint, exporter, or network observability backend.
+- Every decision and state transition carries applicable stable attributes from `run_id`, `operation_id`, `episode_id`, `target_id`, `pane_id`, `runner_kind`, `agent`, `failure_kind`, `state`, `attempt`, and `outcome`. Info covers transitions and user actions; warn covers contention, Observe-Only agents, unconfirmed attempts, capture redaction warnings, and recoverable transport failures; error covers migration/corruption, repeated connection failure, and service setup failure. Routine ticks are silent.
+- `status` provides a human view and versioned `--json` schema. Aggregates are computed locally from SQLite and include active/overdue episodes by bounded agent, failure kind, and state; attempt and outcome counts; Needs Attention count; and operation-duration summaries. Target, pane, episode, run, and operation identifiers are never aggregate dimensions.
+- Sensitive field names remain visible with the literal value `redacted`: secret-like environment names (`token`, `password`, `secret`, `api_key`, `credential`, `auth`, `cookie`, and key material) are always redacted. Screen text, prompts, free text, capture content, and environment values are excluded entirely. Target and pane identifiers may appear only in local logs, never status aggregates.
+- Evidence Capture remains a separate explicit local artifact and is never included in logs, status aggregates, or uploads.
+
+<Decision title="Use local slog and SQLite status instead of network telemetry" status="accepted">
+Sheepdog is a local tool. Diagnostics remain local through structured logs and versioned status aggregates; v1 does not claim or require OpenTelemetry, Prometheus, or a backend acceptance test.
+</Decision>
+
+### I/O examples
+
+#### Hook Worker: recognized rate limit
+
+```json title="Input: HERDR_PLUGIN_EVENT_JSON"
+{
+  "event": "pane.agent_status_changed",
+  "data": {
+    "pane_id": "w1:p2",
+    "workspace_id": "w1",
+    "agent": "claude",
+    "agent_status": "blocked"
+  }
+}
+```
+
+```text title="Observable output"
+exit 0
+state: WAITING
+failure_kind: rate_limit
+next_check_at: 2026-07-09T03:35:00Z
+Herdr input sent: none
+```
+
+#### JIT validation cancellation
+
+```text title="Input"
+Active Failure Episode is due, but current detection screen now shows a permission approval prompt.
+```
+
+```text title="Observable output"
+state: SUPERSEDED
+attempt_count: unchanged
+Herdr input sent: none
+notification: none
+```
+
+#### Transient failure recovery
+
+```text title="Input"
+Supported Codex fixture shows a canonical parked transient provider error.
+```
+
+```text title="Observable output"
+Adapter resume sequence is sent once.
+Same Recovery Target reports working inside confirmation window.
+state: CONFIRMED
+attempt_count: 1
+```
+
+#### One-Shot Override
+
+```console
+$ sheepdog resume-after --episode ep_123 45m
+Episode ep_123 scheduled for 2026-07-09T14:45:00Z.
+```
+
+```console
+$ sheepdog resume-after --episode ep_unknown 45m
+Error: episode is not an active recognized Resumable Failure.
+Exit code: 2
+```
+
+#### Observe-Only capture
+
+```console
+$ sheepdog capture --target codex-like-agent
+Preview: bottom detection region with local redactions applied
+Save capture? [y/N] y
+Saved locally under HERDR_PLUGIN_STATE_DIR/captures.
+Upload performed: no
+```
+
+#### Scheduler setup
+
+```console
+$ sheepdog scheduler setup
+Platform: linux
+Proposed change: install and enable user-level systemd service and timer
+Apply? [y/N] y
+Scheduler active; next Reconcile Run shown by `sheepdog scheduler status`.
+```
+
+## Testing Decisions
+
+- Tests assert external behavior through one primary seam: run plugin commands as black boxes against a fake Herdr server with temporary plugin config/state directories.
+- Inputs are Herdr event payloads, session snapshots, agent status transitions, detection-screen fixtures, time, process interruption, and command arguments.
+- Outputs are Herdr socket RPC calls, injected key sequences, notifications, command stdout/stderr and exit status, status-command views of persisted state, structured local logs, and scheduler artifacts.
+- Private helper functions, SQL statement shape, internal class boundaries, and exact call ordering unrelated to behavior are not test contracts.
+- Adapter tests use captured Claude Code and Codex fixtures at the black-box seam. Positive fixtures must pair with near-miss prose, approval prompts, scrollback mentions, malformed banners, and non-parked evidence to prove false-positive resistance.
+- Recovery tests cover reset parsing, bounded fallback, transient immediate attempt, One-Shot Override, lease contention/expiry, crash recovery, JIT evidence changes, confirmation success/timeout, exhaustion, acknowledgement, supersession, sleep-overdue collapse, lifecycle replay deduplication, and pane moves with/without stable identity.
+- Socket tests preserve prior art from `herdr-claude-retry`: one-shot RPC connections, dedicated subscription stream, event-envelope parsing, reconnect/resnapshot, malformed messages, and live-pane verification after replayed creation events.
+- Injection tests preserve the verified sequence semantics: real control/key events and delays appropriate to each adapter; no newline-based submission assumption.
+- Scheduler contract tests validate generated systemd and launchd definitions, argv (no shell interpolation), plugin paths, intervals, environment discovery, idempotent setup, status, and removal. Platform CI performs a smoke test against the native user service manager where available.
+- SQLite tests run concurrent processes, not only concurrent promises, to prove lease atomicity, busy handling, migration, retention, and restart behavior.
+- Observability tests assert JSON/text slog routing, severity and correlation attributes, versioned human/JSON status aggregates, stable redaction markers, and complete exclusion of screen, prompt, capture, secret, and environment values.
+- Evidence Capture tests verify explicit confirmation, region limiting, deterministic offline ANSI/control stripping, compiled secret/home/email redaction, atomic mode-0600 save, best-effort warnings, no automatic upload, and separation from logs/status/history.
+- A release acceptance scenario runs Hook Worker, scheduled Reconcile Run, and optional Daemon concurrently against the same fake Herdr session and proves exactly one injection for one due Failure Episode.
+- Prior art is the 168-test `herdr-claude-retry` suite and captured socket fixtures. Behavioral semantics are ported; Claude-specific internals are not copied into core.
+- Real Herdr integration is a release smoke test when a compatible Herdr binary is available, but the deterministic fake-server seam remains the mandatory CI contract.
+
+## Out of Scope
+
+- Windows support, Task Scheduler installation, and named-pipe validation.
+- Agents beyond fixture-backed Claude Code and Codex adapters.
+- Guessing compatibility from a similar agent UI or falling back to another adapter.
+- Automatically approving permissions, answering human-input prompts, or handling arbitrary blocked states.
+- Provider usage APIs, agent credential discovery, account/config-directory resolution, or secret storage.
+- Webhooks, Telegram, Slack, email, or other external notification delivery.
+- Workspace-local configuration and project-specific policy precedence.
+- Automatic Evidence Capture, automatic capture upload, or publishing terminal content without separate approval.
+- Native non-terminal plugin UI.
+- Replacing Herdr's agent detection or integrations.
+- Disabling Scheduler while Daemon runs.
+- Infinite retries or replaying missed scheduler ticks.
+- Runtime registration of plugin actions or panes not supported by Herdr plugin v1.
+- npm distribution as a required v1 channel; Herdr plugin install/link is the primary distribution model.
+
+## Further Notes
+
+- Herdr plugin commands run as the user and are not sandboxed. Manifest commands and scheduler artifacts must remain reviewable and use argv execution without implicit shell expansion.
+- `HERDR_PLUGIN_CONFIG_DIR` is user-editable configuration; `HERDR_PLUGIN_STATE_DIR` owns SQLite and captures. Managed plugin source checkout is not durable state.
+- The plugin must exclude its own managed pane/runner context where relevant.
+- Herdr `blocked` is a trigger signal only. It cannot classify a Resumable Failure.
+- The Reconcile Run must inspect waiting panes every cycle. This preserves the production lesson from the silent rate-limited-pane incident.
+- Mid-injection pause timers must keep the process alive; recurring scheduler/daemon timers must not prevent clean shutdown.
+- Implementation is one Go 1.26 executable; CI and release initially pin Go 1.26.5. Packages follow capabilities/domains with consumer-owned interfaces; generic service/repository/usecase layers and a catch-all utils package are forbidden. Normal verification and release use `CGO_ENABLED=0`; native race CI may enable CGO only for instrumentation, never artifacts.
+- Tests use the standard library without assertion or mocking frameworks. Black-box subprocess tests use a fake Unix-socket Herdr server and real temporary-file SQLite; fake clock and OS executor exist only at actual boundaries. Verification includes `go test`, `go vet`, staticcheck, curated golangci-lint, generated-code drift, no-CGO builds, and native Linux/macOS race jobs.
+- Releases publish prebuilt Linux/macOS amd64/arm64 binaries with SHA256 verification; source build is a development fallback. Builds use `-trimpath -ldflags='-s -w'`, never UPX, and enforce 35 MiB raw, 15 MiB compressed, and 10% regression gates. Supply-chain output includes pinned modules/toolchain, `go mod verify`, govulncheck, SBOMs, checksums, GitHub attestations/provenance, MIT license, and third-party notices.
+- Errors are typed only at branchable boundaries, wrap with `%w`, and are logged once at the process boundary. Stable exit categories and versioned JSON errors are public contracts. An internal bounded `runtime.Callers` wrapper is reserved for unexpected wrapped errors; expected lease/stale errors carry no stack.

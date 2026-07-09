@@ -1,0 +1,67 @@
+{
+  "dagId": "d00-foundation",
+  "schemaVersion": 2,
+  "branch": "fleet/herdr-sheepdog-v1/d00-foundation",
+  "updatedAt": null,
+  "reportsTo": "captain",
+  "assignment": {
+    "worker": "codex-worker",
+    "reviewer": "codex-reviewer",
+    "upgradedFromPlan": false,
+    "upgradeReason": null
+  },
+  "tasks": [
+    {
+      "taskId": "t01-bootstrap",
+      "dependsOn": [],
+      "worker": "codex-worker",
+      "reviewer": "codex-reviewer",
+      "thinking": "low",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": false,
+      "needsBrowser": false,
+      "checkCommand": "test -f go.mod && test -f Makefile && test -f LICENSE && CGO_ENABLED=0 go test ./...",
+      "acceptanceResult": null
+    },
+    {
+      "taskId": "t02-harness",
+      "dependsOn": [
+        "t01-bootstrap"
+      ],
+      "worker": "codex-worker",
+      "reviewer": "codex-reviewer",
+      "thinking": "medium",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": false,
+      "needsBrowser": false,
+      "checkCommand": "go test ./internal/testkit/...",
+      "acceptanceResult": null
+    },
+    {
+      "taskId": "t03-ci",
+      "dependsOn": [
+        "t02-harness"
+      ],
+      "worker": "codex-worker",
+      "reviewer": "codex-reviewer",
+      "thinking": "medium",
+      "edgeGateStatus": "open",
+      "commitSha": null,
+      "artifactPointer": null,
+      "reviewVerdict": null,
+      "needsDb": false,
+      "needsBrowser": false,
+      "checkCommand": "make verify",
+      "acceptanceResult": null
+    }
+  ],
+  "assumptions": [],
+  "escalations": [],
+  "knowledgeDelta": []
+}

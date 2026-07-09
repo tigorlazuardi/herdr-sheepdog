@@ -1,0 +1,258 @@
+{
+  "runName": "2026-07-09-herdr-sheepdog-v1",
+  "schemaVersion": 2,
+  "createdAt": null,
+  "updatedAt": null,
+  "baseBranch": "main",
+  "integrationBranch": "fleet/herdr-sheepdog-v1-integration",
+  "branchStrategy": {
+    "model": "classic",
+    "featureFlag": false,
+    "flagLib": null,
+    "integration": "pr-mr",
+    "confirmedAtPlanning": true,
+    "promotedRule": null,
+    "prTooling": {
+      "prTool": "gh",
+      "prToolReady": true,
+      "prMode": "url"
+    }
+  },
+  "phases": {
+    "plan": "pending",
+    "gate": "pending",
+    "setup": "pending"
+  },
+  "verification": {
+    "dbMode": "temp-file-sqlite",
+    "uiMode": "typecheck-only",
+    "ciMonitor": {
+      "enabled": true,
+      "tool": "gh",
+      "authed": true
+    },
+    "runner": "make verify (real temp-file SQLite via modernc; fake Unix-socket Herdr; no browser)"
+  },
+  "dags": [
+    {
+      "id": "d00-foundation",
+      "dependsOn": [],
+      "failureTolerance": "standard",
+      "orchestratorModel": "sonnet",
+      "thinking": "medium",
+      "needsDb": false,
+      "needsBrowser": false,
+      "assignment": {
+        "plannedWorker": "codex-worker",
+        "plannedReviewer": "codex-reviewer",
+        "effectiveWorker": "codex-worker",
+        "effectiveReviewer": "codex-reviewer"
+      },
+      "judge": {
+        "verdict": null,
+        "attempt": 0,
+        "lastArtifactPointer": null
+      }
+    },
+    {
+      "id": "d10-herdr-config-cli",
+      "dependsOn": [
+        "d00-foundation"
+      ],
+      "failureTolerance": "low",
+      "orchestratorModel": "opus",
+      "thinking": "high",
+      "needsDb": false,
+      "needsBrowser": false,
+      "assignment": {
+        "plannedWorker": "codex-frontier-worker",
+        "plannedReviewer": "codex-frontier-reviewer",
+        "effectiveWorker": "codex-frontier-worker",
+        "effectiveReviewer": "codex-frontier-reviewer"
+      },
+      "judge": {
+        "verdict": null,
+        "attempt": 0,
+        "lastArtifactPointer": null
+      }
+    },
+    {
+      "id": "d20-state-store",
+      "dependsOn": [
+        "d00-foundation"
+      ],
+      "failureTolerance": "low",
+      "orchestratorModel": "opus",
+      "thinking": "high",
+      "needsDb": true,
+      "needsBrowser": false,
+      "assignment": {
+        "plannedWorker": "codex-frontier-worker",
+        "plannedReviewer": "codex-frontier-reviewer",
+        "effectiveWorker": "codex-frontier-worker",
+        "effectiveReviewer": "codex-frontier-reviewer"
+      },
+      "judge": {
+        "verdict": null,
+        "attempt": 0,
+        "lastArtifactPointer": null
+      }
+    },
+    {
+      "id": "d30-recovery-core",
+      "dependsOn": [
+        "d10-herdr-config-cli",
+        "d20-state-store"
+      ],
+      "failureTolerance": "low",
+      "orchestratorModel": "opus",
+      "thinking": "high",
+      "needsDb": true,
+      "needsBrowser": false,
+      "assignment": {
+        "plannedWorker": "codex-frontier-worker",
+        "plannedReviewer": "codex-frontier-reviewer",
+        "effectiveWorker": "codex-frontier-worker",
+        "effectiveReviewer": "codex-frontier-reviewer"
+      },
+      "judge": {
+        "verdict": null,
+        "attempt": 0,
+        "lastArtifactPointer": null
+      }
+    },
+    {
+      "id": "d40-adapters-capture",
+      "dependsOn": [
+        "d10-herdr-config-cli",
+        "d20-state-store"
+      ],
+      "failureTolerance": "low",
+      "orchestratorModel": "opus",
+      "thinking": "high",
+      "needsDb": true,
+      "needsBrowser": false,
+      "assignment": {
+        "plannedWorker": "codex-frontier-worker",
+        "plannedReviewer": "codex-frontier-reviewer",
+        "effectiveWorker": "codex-frontier-worker",
+        "effectiveReviewer": "codex-frontier-reviewer"
+      },
+      "judge": {
+        "verdict": null,
+        "attempt": 0,
+        "lastArtifactPointer": null
+      }
+    },
+    {
+      "id": "d50-runners",
+      "dependsOn": [
+        "d30-recovery-core",
+        "d40-adapters-capture"
+      ],
+      "failureTolerance": "low",
+      "orchestratorModel": "opus",
+      "thinking": "high",
+      "needsDb": true,
+      "needsBrowser": false,
+      "assignment": {
+        "plannedWorker": "codex-frontier-worker",
+        "plannedReviewer": "codex-frontier-reviewer",
+        "effectiveWorker": "codex-frontier-worker",
+        "effectiveReviewer": "codex-frontier-reviewer"
+      },
+      "judge": {
+        "verdict": null,
+        "attempt": 0,
+        "lastArtifactPointer": null
+      }
+    },
+    {
+      "id": "d60-platform-plugin",
+      "dependsOn": [
+        "d10-herdr-config-cli",
+        "d50-runners"
+      ],
+      "failureTolerance": "low",
+      "orchestratorModel": "opus",
+      "thinking": "high",
+      "needsDb": true,
+      "needsBrowser": false,
+      "assignment": {
+        "plannedWorker": "codex-frontier-worker",
+        "plannedReviewer": "codex-frontier-reviewer",
+        "effectiveWorker": "codex-frontier-worker",
+        "effectiveReviewer": "codex-frontier-reviewer"
+      },
+      "judge": {
+        "verdict": null,
+        "attempt": 0,
+        "lastArtifactPointer": null
+      }
+    },
+    {
+      "id": "d70-release-acceptance",
+      "dependsOn": [
+        "d50-runners",
+        "d60-platform-plugin"
+      ],
+      "failureTolerance": "low",
+      "orchestratorModel": "opus",
+      "thinking": "high",
+      "needsDb": true,
+      "needsBrowser": false,
+      "assignment": {
+        "plannedWorker": "codex-frontier-worker",
+        "plannedReviewer": "codex-frontier-reviewer",
+        "effectiveWorker": "codex-frontier-worker",
+        "effectiveReviewer": "codex-frontier-reviewer"
+      },
+      "judge": {
+        "verdict": null,
+        "attempt": 0,
+        "lastArtifactPointer": null
+      }
+    }
+  ],
+  "dagStatus": {
+    "d00-foundation": {
+      "status": "pending",
+      "level2": "dags/d00-foundation.json"
+    },
+    "d10-herdr-config-cli": {
+      "status": "pending",
+      "level2": "dags/d10-herdr-config-cli.json"
+    },
+    "d20-state-store": {
+      "status": "pending",
+      "level2": "dags/d20-state-store.json"
+    },
+    "d30-recovery-core": {
+      "status": "pending",
+      "level2": "dags/d30-recovery-core.json"
+    },
+    "d40-adapters-capture": {
+      "status": "pending",
+      "level2": "dags/d40-adapters-capture.json"
+    },
+    "d50-runners": {
+      "status": "pending",
+      "level2": "dags/d50-runners.json"
+    },
+    "d60-platform-plugin": {
+      "status": "pending",
+      "level2": "dags/d60-platform-plugin.json"
+    },
+    "d70-release-acceptance": {
+      "status": "pending",
+      "level2": "dags/d70-release-acceptance.json"
+    }
+  },
+  "failedDags": [],
+  "knowledge": [],
+  "stopFlag": {
+    "stopped": false,
+    "reason": null,
+    "stoppedAt": null
+  }
+}
