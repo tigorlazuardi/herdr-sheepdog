@@ -2,8 +2,16 @@ package version
 
 import "testing"
 
-func TestVersionIsNonEmpty(t *testing.T) {
-	if Version == "" {
-		t.Fatal("Version must not be empty")
-	}
+func TestValid(t *testing.T) {
+	t.Run("accepts configured version", func(t *testing.T) {
+		if !Valid(Version) {
+			t.Fatalf("Valid(%q) = false, want true", Version)
+		}
+	})
+
+	t.Run("rejects empty version", func(t *testing.T) {
+		if Valid("") {
+			t.Fatal("Valid(\"\") = true, want false")
+		}
+	})
 }
