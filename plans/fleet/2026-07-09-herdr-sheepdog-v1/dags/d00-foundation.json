@@ -2,7 +2,7 @@
   "dagId": "d00-foundation",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d00-foundation",
-  "updatedAt": null,
+  "updatedAt": "2026-07-09T22:06:10+07:00",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-worker",
@@ -17,14 +17,14 @@
       "worker": "codex-worker",
       "reviewer": "codex-reviewer",
       "thinking": "low",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "b76eeea895569052bf88f4bbe5e2c1cbe2bfb86c",
+      "artifactPointer": "cmd/sheepdog, internal/version, go.mod, Makefile, LICENSE",
+      "reviewVerdict": "pass",
       "needsDb": false,
       "needsBrowser": false,
       "checkCommand": "test -f go.mod && test -f Makefile && test -f LICENSE && CGO_ENABLED=0 go test ./...",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t02-harness",
