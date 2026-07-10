@@ -1,0 +1,297 @@
+package command
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/urfave/cli/v3"
+
+	"github.com/tigorlazuardi/herdr-sheepdog/internal/config"
+	"github.com/tigorlazuardi/herdr-sheepdog/internal/herdr"
+	"github.com/tigorlazuardi/herdr-sheepdog/internal/observability"
+	"github.com/tigorlazuardi/herdr-sheepdog/internal/version"
+)
+
+const (
+	EnvHerdrSocket = "HERDR_SOCKET"
+)
+
+type Options struct {
+	Stdout io.Writer
+	Stderr io.Writer
+	Stdin  io.Reader
+	Now    func() time.Time
+	Logger *slog.Logger
+}
+
+func Run(ctx context.Context, args []string, opts Options) int {
+	cmd := New(opts)
+	if len(args) == 1 {
+		args = append(args, "version")
+	}
+	jsonMode := wantsJSON(args)
+	if err := cmd.Run(ctx, args); err != nil {
+		_ = writeError(cmd.ErrWriter, err, jsonMode)
+		return Classify(err).ExitCode()
+	}
+	return 0
+}
+
+func New(opts Options) *cli.Command {
+	stdout := opts.Stdout
+	if stdout == nil {
+		stdout = os.Stdout
+	}
+	stderr := opts.Stderr
+	if stderr == nil {
+		stderr = os.Stderr
+	}
+	stdin := opts.Stdin
+	if stdin == nil {
+		stdin = os.Stdin
+	}
+	now := opts.Now
+	if now == nil {
+		now = time.Now
+	}
+	logger := opts.Logger
+
+	cmd := &cli.Command{
+		Name:                   "sheepdog",
+		Usage:                  "recover recognized Herdr agent failures safely",
+		Version:                version.Version,
+		Writer:                 stdout,
+		ErrWriter:              stderr,
+		Reader:                 stdin,
+		HideHelpCommand:        true,
+		UseShortOptionHandling: true,
+		Flags: []cli.Flag{
+			&cli.BoolFlag{Name: "json", Usage: "write command output or errors as versioned JSON when supported"},
+			&cli.StringFlag{Name: "config", Usage: "path to config TOML file"},
+			&cli.StringFlag{Name: "herdr-socket", Usage: "path to Herdr Unix socket"},
+			&cli.StringFlag{Name: "log-format", Usage: "log format: json or text", Value: string(observability.FormatJSON)},
+		},
+		ExitErrHandler: func(context.Context, *cli.Command, error) {},
+	}
+	cmd.Commands = []*cli.Command{
+		versionCommand(stdout),
+		configCommand(stdout),
+		statusCommand(stdout),
+		checkNowCommand(stdout, logger),
+		resumeAtCommand(stdout, now),
+		resumeAfterCommand(stdout, now),
+		acknowledgeCommand(stdout),
+		captureCommand(stdout),
+		schedulerCommand(stdout),
+		daemonCommand(stdout),
+	}
+	return cmd
+}
+
+func versionCommand(w io.Writer) *cli.Command {
+	return &cli.Command{Name: "version", Usage: "print plugin version", Action: func(context.Context, *cli.Command) error {
+		_, err := fmt.Fprintln(w, version.Version)
+		return err
+	}}
+}
+
+func configCommand(w io.Writer) *cli.Command {
+	return &cli.Command{Name: "config", Usage: "inspect and validate Sheepdog configuration", Commands: []*cli.Command{
+		{Name: "defaults", Usage: "print compiled default configuration", Action: func(context.Context, *cli.Command) error {
+			b, err := config.Marshal(config.Defaults())
+			if err != nil {
+				return err
+			}
+			_, err = w.Write(b)
+			return err
+		}},
+		{Name: "explain", Usage: "print effective configuration", Action: func(_ context.Context, c *cli.Command) error {
+			cfg, err := loadConfig(c)
+			if err != nil {
+				return err
+			}
+			b, err := config.Marshal(cfg)
+			if err != nil {
+				return err
+			}
+			_, err = w.Write(b)
+			return err
+		}},
+		{Name: "validate", Usage: "validate configuration", Action: func(_ context.Context, c *cli.Command) error {
+			if _, err := loadConfig(c); err != nil {
+				return err
+			}
+			_, err := fmt.Fprintln(w, "config valid")
+			return err
+		}},
+	}}
+}
+
+func statusCommand(w io.Writer) *cli.Command {
+	return &cli.Command{Name: "status", Usage: "show local recovery status", Action: func(_ context.Context, c *cli.Command) error {
+		status := CurrentStatusShell()
+		if c.Bool("json") {
+			return WriteStatusJSON(w, status)
+		}
+		return WriteStatusHuman(w, status)
+	}}
+}
+
+func checkNowCommand(w io.Writer, logger *slog.Logger) *cli.Command {
+	return &cli.Command{Name: "check-now", Usage: "run one Reconcile Run now", Action: func(ctx context.Context, c *cli.Command) error {
+		operationID := "check-now"
+		logger := loggerForCommand(c, logger)
+		logger.LogAttrs(ctx, slog.LevelInfo, "check-now requested", append(observability.Attrs(observability.Correlation{OperationID: operationID, RunnerKind: "reconcile"}), slog.String("auth_context", "local-user"))...)
+		client, err := herdrClient(c)
+		if err != nil {
+			observability.LogRecoverableTransportFailure(ctx, logger, "herdr socket unavailable", observability.Correlation{OperationID: operationID, RunnerKind: "reconcile", FailureKind: "transport", Outcome: "failed"})
+			return err
+		}
+		var snapshot herdr.SessionSnapshot
+		if err := client.Call(ctx, herdr.MethodSessionSnapshot, herdr.NewSessionSnapshotParams(nil), &snapshot); err != nil {
+			observability.LogRecoverableTransportFailure(ctx, logger, "herdr snapshot failed", observability.Correlation{OperationID: operationID, RunnerKind: "reconcile", FailureKind: "transport", Outcome: "failed"})
+			return wrapConnection(err)
+		}
+		observability.LogTransition(ctx, logger, "check-now completed", observability.Correlation{OperationID: operationID, RunnerKind: "reconcile", State: "checked", Outcome: "success"})
+		_, err = fmt.Fprintf(w, "checked %d session(s)\n", len(snapshot.Sessions))
+		return err
+	}}
+}
+
+func resumeAtCommand(w io.Writer, now func() time.Time) *cli.Command {
+	_ = now
+	return &cli.Command{Name: "resume-at", Usage: "set one active recognized Failure Episode resume time", Flags: []cli.Flag{
+		&cli.StringFlag{Name: "episode", Usage: "Failure Episode id"},
+	}, Action: func(context.Context, *cli.Command) error {
+		return &ExitError{Kind: KindNotReady, Message: "resume-at requires recovery state implementation", Exit: 2, Cause: ErrNotReady}
+	}}
+}
+
+func resumeAfterCommand(w io.Writer, now func() time.Time) *cli.Command {
+	return &cli.Command{Name: "resume-after", Usage: "set one active recognized Failure Episode relative resume time", Flags: []cli.Flag{
+		&cli.StringFlag{Name: "episode", Usage: "Failure Episode id"},
+	}, Action: func(_ context.Context, c *cli.Command) error {
+		episode := c.String("episode")
+		if episode == "" || c.Args().Len() != 1 {
+			return &ExitError{Kind: KindUsage, Message: "resume-after requires --episode and one duration", Exit: 2, Cause: ErrUsage}
+		}
+		delay, err := time.ParseDuration(c.Args().First())
+		if err != nil || delay <= 0 {
+			return &ExitError{Kind: KindUsage, Message: "resume-after duration must be positive", Exit: 2, Cause: ErrUsage}
+		}
+		_ = now().Add(delay)
+		return &ExitError{Kind: KindNotReady, Message: "episode is not an active recognized Resumable Failure", Exit: 2, Cause: ErrNotReady}
+	}}
+}
+
+func acknowledgeCommand(w io.Writer) *cli.Command {
+	return &cli.Command{Name: "acknowledge", Usage: "acknowledge a Needs Attention episode", Flags: []cli.Flag{
+		&cli.StringFlag{Name: "episode", Usage: "Failure Episode id"},
+	}, Action: func(context.Context, *cli.Command) error {
+		return &ExitError{Kind: KindNotReady, Message: "acknowledge requires recovery state implementation", Exit: 2, Cause: ErrNotReady}
+	}}
+}
+
+func captureCommand(w io.Writer) *cli.Command {
+	return &cli.Command{Name: "capture", Usage: "capture Observe-Only evidence after preview", Flags: []cli.Flag{
+		&cli.StringFlag{Name: "target", Usage: "Observe-Only target"},
+	}, Action: func(context.Context, *cli.Command) error {
+		return &ExitError{Kind: KindNotReady, Message: "capture requires adapter evidence implementation", Exit: 2, Cause: ErrNotReady}
+	}}
+}
+
+func schedulerCommand(w io.Writer) *cli.Command {
+	return &cli.Command{Name: "scheduler", Usage: "manage external Reconcile Run scheduler", Commands: stubSubcommands("scheduler", []string{"setup", "status", "remove", "update"})}
+}
+
+func daemonCommand(w io.Writer) *cli.Command {
+	return &cli.Command{Name: "daemon", Usage: "manage optional Sheepdog daemon", Commands: stubSubcommands("daemon", []string{"start", "status", "stop"})}
+}
+
+func stubSubcommands(parent string, names []string) []*cli.Command {
+	commands := make([]*cli.Command, 0, len(names))
+	for _, name := range names {
+		name := name
+		commands = append(commands, &cli.Command{Name: name, Action: func(context.Context, *cli.Command) error {
+			return &ExitError{Kind: KindNotReady, Message: parent + " " + name + " requires platform implementation", Exit: 2, Cause: ErrNotReady}
+		}})
+	}
+	return commands
+}
+
+func loggerForCommand(c *cli.Command, fallback *slog.Logger) *slog.Logger {
+	if fallback != nil {
+		return fallback
+	}
+	format := observability.Format(c.String("log-format"))
+	if format != observability.FormatText {
+		format = observability.FormatJSON
+	}
+	return observability.NewLogger(c.ErrWriter, format, slog.LevelInfo)
+}
+
+func loadConfig(c *cli.Command) (config.Config, error) {
+	path := c.String("config")
+	if path != "" {
+		return config.Load(path)
+	}
+	return config.LoadFromEnv()
+}
+
+func herdrClient(c *cli.Command) (*herdr.Client, error) {
+	socket := c.String("herdr-socket")
+	if socket == "" {
+		socket = os.Getenv(EnvHerdrSocket)
+	}
+	if socket == "" {
+		return nil, &ExitError{Kind: KindConnection, Message: "Herdr socket path is required", Exit: 3, Cause: ErrConnection}
+	}
+	return herdr.NewClient(socket), nil
+}
+
+func wrapConnection(err error) error {
+	var opErr *net.OpError
+	if errors.As(err, &opErr) || strings.Contains(err.Error(), "dial herdr unix socket") {
+		return &ExitError{Kind: KindConnection, Message: err.Error(), Exit: 3, Cause: ErrConnection}
+	}
+	return err
+}
+
+func Classify(err error) *ExitError {
+	var exitErr *ExitError
+	if errors.As(err, &exitErr) {
+		return exitErr
+	}
+	if errors.Is(err, config.ErrInvalidConfig) {
+		return &ExitError{Kind: KindConfig, Message: err.Error(), Exit: 2, Cause: err}
+	}
+	if errors.Is(err, herdr.ErrProtocol) || errors.Is(err, herdr.ErrUnknownSafetyEnum) {
+		return &ExitError{Kind: KindProtocol, Message: err.Error(), Exit: 4, Cause: err}
+	}
+	if errors.Is(err, ErrUsage) {
+		return &ExitError{Kind: KindUsage, Message: err.Error(), Exit: 2, Cause: err}
+	}
+	return &ExitError{Kind: KindInternal, Message: err.Error(), Exit: 1, Cause: err}
+}
+
+func wantsJSON(args []string) bool {
+	for _, arg := range args[1:] {
+		if arg == "--" {
+			return false
+		}
+		if arg == "--json" {
+			return true
+		}
+		if !strings.HasPrefix(arg, "-") {
+			continue
+		}
+	}
+	return false
+}

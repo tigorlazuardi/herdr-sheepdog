@@ -4,7 +4,9 @@ go 1.26.4
 
 require (
 	github.com/go-jet/jet/v2 v2.15.0
+	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/pressly/goose/v3 v3.27.2
+	github.com/urfave/cli/v3 v3.10.1
 	modernc.org/sqlite v1.53.0
 )
 

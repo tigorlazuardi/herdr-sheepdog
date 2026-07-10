@@ -1,20 +1,16 @@
 package main
 
 import (
-	"fmt"
-	"io"
+	"context"
 	"os"
 
-	"github.com/tigorlazuardi/herdr-sheepdog/internal/version"
+	"github.com/tigorlazuardi/herdr-sheepdog/internal/command"
 )
 
 func main() {
-	if err := run(os.Stdout); err != nil {
-		os.Exit(1)
-	}
+	os.Exit(run(os.Args))
 }
 
-func run(w io.Writer) error {
-	_, err := fmt.Fprintln(w, version.Version)
-	return err
+func run(args []string) int {
+	return command.Run(context.Background(), args, command.Options{Stdout: os.Stdout, Stderr: os.Stderr, Stdin: os.Stdin})
 }
