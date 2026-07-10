@@ -1,0 +1,75 @@
+LOCAL_BIN := $(CURDIR)/.tmp/bin
+STATICCHECK := $(LOCAL_BIN)/staticcheck
+GOLANGCI_LINT := $(LOCAL_BIN)/golangci-lint
+
+.PHONY: build test test-state verify fmt-check fmt vet staticcheck lint generate-check tools clean-tools
+
+# Local verification tools live under .tmp/bin so make verify works on fresh clones
+# without relying on globally installed binaries.
+
+build:
+	@echo ">>> build"
+	CGO_ENABLED=0 go build ./...
+
+test:
+	@echo ">>> test"
+	CGO_ENABLED=0 go test ./...
+
+test-state:
+	@echo ">>> test-state"
+	CGO_ENABLED=0 go test -count=1 ./internal/state/...
+
+verify: fmt-check vet staticcheck lint generate-check build test
+
+fmt: fmt-check
+
+fmt-check:
+	@echo ">>> fmt-check"
+	@files="$$(gofmt -l .)"; \
+	if [ -n "$$files" ]; then \
+		printf '%s\n' "$$files"; \
+		exit 1; \
+	fi
+
+vet:
+	@echo ">>> vet"
+	CGO_ENABLED=0 go vet ./...
+
+staticcheck: $(STATICCHECK)
+	@echo ">>> staticcheck"
+	CGO_ENABLED=0 $(STATICCHECK) ./...
+
+lint: $(GOLANGCI_LINT)
+	@echo ">>> lint"
+	CGO_ENABLED=0 $(GOLANGCI_LINT) run
+
+generate-check:
+	@echo ">>> generate-check"
+	@before="$$(mktemp)"; \
+	after="$$(mktemp)"; \
+	trap 'rm -f "$$before" "$$after"' EXIT; \
+	git status --porcelain=v1 --untracked-files=all -- . > "$$before"; \
+	go generate ./... || { echo "go generate failed"; exit 1; }; \
+	git status --porcelain=v1 --untracked-files=all -- . > "$$after"; \
+	if ! cmp -s "$$before" "$$after"; then \
+		echo "generated files drifted; run go generate ./... and review the diff"; \
+		echo "status before:"; \
+		cat "$$before"; \
+		echo "status after:"; \
+		cat "$$after"; \
+		git diff -- .; \
+		exit 1; \
+	fi
+
+tools: $(STATICCHECK) $(GOLANGCI_LINT)
+
+$(STATICCHECK):
+	mkdir -p $(LOCAL_BIN)
+	GOBIN=$(LOCAL_BIN) go install honnef.co/go/tools/cmd/staticcheck@latest
+
+$(GOLANGCI_LINT):
+	mkdir -p $(LOCAL_BIN)
+	GOBIN=$(LOCAL_BIN) go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+
+clean-tools:
+	rm -rf $(LOCAL_BIN)

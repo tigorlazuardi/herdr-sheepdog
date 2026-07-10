@@ -2,7 +2,7 @@
   "dagId": "d00-foundation",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d00-foundation",
-  "updatedAt": null,
+  "updatedAt": "2026-07-09T23:12:39+07:00",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-worker",
@@ -17,14 +17,14 @@
       "worker": "codex-worker",
       "reviewer": "codex-reviewer",
       "thinking": "low",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "b76eeea895569052bf88f4bbe5e2c1cbe2bfb86c",
+      "artifactPointer": "cmd/sheepdog, internal/version, go.mod, Makefile, LICENSE",
+      "reviewVerdict": "pass",
       "needsDb": false,
       "needsBrowser": false,
       "checkCommand": "test -f go.mod && test -f Makefile && test -f LICENSE && CGO_ENABLED=0 go test ./...",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t02-harness",
@@ -34,14 +34,14 @@
       "worker": "codex-worker",
       "reviewer": "codex-reviewer",
       "thinking": "medium",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "41b0a03baa760e29922a02ca13b5d458f0c6422f",
+      "artifactPointer": "internal/testkit/{binharness,fakeherdr,sqlitetest,clock,executor}",
+      "reviewVerdict": "pass",
       "needsDb": false,
       "needsBrowser": false,
       "checkCommand": "go test ./internal/testkit/...",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t03-ci",
@@ -51,17 +51,56 @@
       "worker": "codex-worker",
       "reviewer": "codex-reviewer",
       "thinking": "medium",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "2b258303333d014c1522a992423ca514efb8dbf2",
+      "artifactPointer": ".github/workflows/ci.yml, .golangci.yml, Makefile (generate-check target fail-open fix), README.md",
+      "reviewVerdict": "pass",
       "needsDb": false,
       "needsBrowser": false,
       "checkCommand": "make verify",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     }
   ],
-  "assumptions": [],
-  "escalations": [],
-  "knowledgeDelta": []
+  "assumptions": [
+    {
+      "context": "t01-bootstrap go.mod version pin",
+      "decision": "go.mod kept at go 1.26.4 (local toolchain) while CI pins Go 1.26.5 via actions/setup-go@v5",
+      "rationale": "go.mod directive is a minimum; local sandbox toolchain is 1.26.4 and forcing 1.26.5 would require network toolchain fetch at every local build; CI can independently target 1.26.5 since go.mod min <= CI toolchain version. Accepted in t01 review attempt 2 and reconfirmed as out-of-scope during t03 review.",
+      "reversible": true
+    },
+    {
+      "context": "t03-ci generate-check fail-open defect \u2014 captain-approved bounded re-dispatch",
+      "decision": "Applied exact frontier-recommended one-line fix: `go generate ./...;` -> `go generate ./... || { echo \"go generate failed\"; exit 1; };` in Makefile generate-check target. Re-reviewed independently by codex-reviewer (PASS), and DAG integration `make verify` re-run by orchestrator (exit 0, green).",
+      "rationale": "User explicitly authorized one bounded exception re-dispatch scoped only to this defect per captain instruction; no other files touched (verified via git show diff = 1 line in 1 file). Resolves the fail-open safety gap: go generate failure now hard-fails the target instead of relying solely on before/after git-status snapshot comparison.",
+      "reversible": true
+    }
+  ],
+  "escalations": [
+    {
+      "taskId": "t03-ci",
+      "attempt": 2,
+      "reason": "generate-check Makefile target is fail-open: go generate ./... failure is not propagated (no set -e / && chaining), so a real codegen error with no file-state change silently reports success. Confirmed independently by standard reviewer (attempt 2) and by frontier claude-frontier-reviewer escalation.",
+      "frontierConfirmed": true,
+      "recommendedFix": "go generate ./... || { echo \"go generate failed\"; exit 1; }; inserted before the git status after-snapshot in generate-check target",
+      "blockedBy": "orchestrator (worker-model, standard tier) does not write project source per role constraints; task exhausted max 2 implementation attempts per DAG contract",
+      "decision": "hard-fail reported to captain; DAG marked failed pending captain re-dispatch or direct fix authorization"
+    },
+    {
+      "taskId": "t03-ci",
+      "attempt": 3,
+      "reason": "Captain-approved bounded exception re-dispatch to fix confirmed generate-check fail-open defect (see attempt 2 escalation).",
+      "frontierConfirmed": true,
+      "recommendedFix": "go generate ./... || { echo \"go generate failed\"; exit 1; }; inserted before the git status after-snapshot in generate-check target",
+      "resolution": "Fix applied by codex-worker (commit 2b258303333d014c1522a992423ca514efb8dbf2), independently reviewed and PASSed by codex-reviewer, DAG integration make verify re-run by orchestrator with exit code 0. Edge gate now passed. DAG d00-foundation complete.",
+      "decision": "resolved; DAG marked complete"
+    }
+  ],
+  "knowledgeDelta": [
+    {
+      "context": "Makefile generate-check target pattern",
+      "proposed": "When gating on `go generate ./...` drift via before/after git-status snapshot diff, always hard-fail on the generate command's own exit code too (`cmd || { exit 1; }`), not just on file-state drift \u2014 a codegen error with no resulting file change is otherwise silently treated as success.",
+      "status": "proposed",
+      "promotedBy": null
+    }
+  ]
 }

@@ -2,7 +2,7 @@
   "runName": "2026-07-09-herdr-sheepdog-v1",
   "schemaVersion": 2,
   "createdAt": null,
-  "updatedAt": null,
+  "updatedAt": "2026-07-09T21:58:53+07:00",
   "baseBranch": "main",
   "integrationBranch": "fleet/herdr-sheepdog-v1-integration",
   "branchStrategy": {
@@ -216,7 +216,7 @@
   ],
   "dagStatus": {
     "d00-foundation": {
-      "status": "pending",
+      "status": "running",
       "level2": "dags/d00-foundation.json"
     },
     "d10-herdr-config-cli": {
