@@ -2,7 +2,7 @@
   "dagId": "d60-platform-plugin",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d60-platform-plugin",
-  "updatedAt": null,
+  "updatedAt": "2026-07-11T02:10:00Z",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -17,14 +17,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "778b3f93fa29f77af6299f345c7411580a3c165c",
+      "artifactPointer": "internal/plugin/{manifest.go,manifest.json,manifest_test.go}, Makefile(test-platform-plugin target)",
+      "reviewVerdict": "pass",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "go test ./internal/plugin/...",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t02-services",
@@ -34,14 +34,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "7c69d21f5ce7c64f511904ab5d688049bcde9ca3",
+      "artifactPointer": "internal/platform/{platform.go,platform_test.go}, internal/command/{command.go,integration_test.go} (scheduler setup/status/remove wiring)",
+      "reviewVerdict": "pass",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "go test ./internal/platform/...",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t03-stable-binary",
@@ -51,17 +51,47 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "bb29c5ab915289ccdb8b1c7d012620adc58f6d82",
+      "artifactPointer": "internal/platform/{stable.go,stable_test.go} (EnsureStableBinary/DetectDrift), internal/platform/platform.go (Status.Drifted/StableHash/CurrentHash), internal/command/command.go (scheduler update verb, schedulerManagerConfig stable-binary staging), internal/command/stable_scheduler_integration_test.go (black-box temp-SQLite + native systemd smoke), Makefile(test-platform-plugin now covers plugin+platform+command)",
+      "reviewVerdict": "pass",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "make test-platform-plugin",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     }
   ],
-  "assumptions": [],
+  "assumptions": [
+    {
+      "context": "t01-manifest: plugin manifest hook->command mapping and version guard bypass",
+      "decision": "All 4 pane-lifecycle hook events (pane.agent_status_changed, pane.agent_detected, pane.created, pane.moved) map to the existing `sheepdog check-now` CLI verb rather than a not-yet-existing dedicated `sheepdog hook` verb; ValidateAgainstBinary treats internal/version.Version's dev-build sentinel \"dev\" as an explicit bypass instead of requiring exact SemVer match.",
+      "rationale": "Wiring a fast-path Hook Worker CLI entrypoint that reads HERDR_PLUGIN_EVENT_JSON and calls internal/runner.RunHookWorker is CLI/runtime wiring, not manifest-contract work, and is out of t01's scope (internal/plugin + Makefile only) and not owned by any task in this DAG. Forcing exact-match version guards against the unreleased \"dev\" sentinel would make every local/dev build fail manifest validation before release tooling (ldflags -X injection) exists anywhere in the repo; no DAG in this fleet run currently owns that release-tooling wiring.",
+      "reversible": true
+    },
+    {
+      "context": "t01-manifest L2 needsDb=true flag vs actual package behavior",
+      "decision": "internal/plugin (t01) contains no SQLite-touching code (pure manifest data validation), so the 'real temp-file SQLite where needsDb=true' constraint does not bind for this task; no artificial DB usage was added.",
+      "rationale": "needsDb appears to be inherited/mirrored at DAG level across all three tasks rather than task-specific; t03's black-box integration test is where real temp-file SQLite is mandatorily exercised per the contract's explicit 'temp SQLite' wording.",
+      "reversible": true
+    },
+    {
+      "context": "t02-services: native systemd smoke-test isolation strategy",
+      "decision": "Native systemd smoke tests (both internal/platform's TestNativeSystemdSmoke and internal/command's black-box CLI scheduler test) point XDG_CONFIG_HOME at the REAL $XDG_RUNTIME_DIR (e.g. /run/user/1000) instead of a fake temp directory, while production ResolvePaths/Manager code is untouched and still resolves the persistent $XDG_CONFIG_HOME/systemd/user or $HOME/.config/systemd/user location.",
+      "rationale": "Empirically verified: `systemctl --user` is a control client for the already-running per-user systemd manager daemon (started at login with the real environment); overriding XDG_CONFIG_HOME only for the systemctl client process does not change which directories the live daemon searches for units, so a fake temp XDG_CONFIG_HOME produces unit files the daemon can never find (confirmed via direct reproduction: 'Unit could not be found', is-active returned inactive/exit 4). $XDG_RUNTIME_DIR/systemd/user is a real, always-present, per-session directory that the live daemon does actively watch and load from (confirmed end-to-end: setup->status reports Active:true, remove cleans up the resulting real ~/.config/systemd/user/timers.target.wants/ symlink via `systemctl --user disable --now`, which was independently verified to leave no stray unit behind after the test run). This is a test-isolation-only fix; it does not change any product behavior or persisted install location.",
+      "reversible": true
+    },
+    {
+      "context": "t03-stable-binary: starting point was dirty uncommitted worktree groundwork from a prior interrupted worker run",
+      "decision": "Treated the existing dirty implementation (stable.go, stable_test.go, command.go/platform.go diffs, integration test) as the task's worker output rather than re-implementing from scratch; performed inline frontier review (this orchestrator is frontier-tier per contract's opus capability gate) plus full acceptance run (go build, CGO_ENABLED=0 build, go vet, gofmt -l, make test-platform-plugin x2, verbose native-systemd-smoke run confirmed executed not skipped) before committing as bb29c5a.",
+      "rationale": "Groundwork matched contract scope exactly (atomic temp-file+rename copy, hash-gated drift detection, explicit 'scheduler update' verb, real temp-file SQLite via state.Open, native systemd smoke that skips cleanly when systemctl/session unavailable) and independently verified correct/spec-matching (SPEC.mdx line 169 wording matches implementation verbatim) and green on repeated runs; discarding and re-implementing would have been pure waste with no correctness benefit, and the task brief explicitly said preserve-don't-discard.",
+      "reversible": true
+    }
+  ],
   "escalations": [],
-  "knowledgeDelta": []
+  "knowledgeDelta": [
+    {
+      "status": "proposed",
+      "note": "Native systemd smoke test that exercises a real timer->service activation (via systemctl --user enable --now) leaves a failed-unit record in `systemctl --user list-units` after the unit file is removed, because the failed activation history is cached separately from the unit file and only clears via `systemctl --user reset-failed` or daemon-reload/GC. Test cleanup should call `systemctl --user reset-failed <service>` in addition to `disable --now <timer>` if host/CI session hygiene between test runs matters; harmless to correctness (config-dir/status assertions still report installed=false correctly) but leaves cosmetic residue in the user's systemd session otherwise."
+    }
+  ]
 }

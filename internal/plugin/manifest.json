@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "name": "sheepdog",
+  "version": "0.1.0",
+  "hooks": [
+    {"event": "pane.agent_status_changed", "command": ["sheepdog", "check-now"]},
+    {"event": "pane.agent_detected", "command": ["sheepdog", "check-now"]},
+    {"event": "pane.created", "command": ["sheepdog", "check-now"]},
+    {"event": "pane.moved", "command": ["sheepdog", "check-now"]}
+  ],
+  "actions": [
+    {"name": "scheduler-setup", "command": ["sheepdog", "scheduler", "setup"]},
+    {"name": "scheduler-status", "command": ["sheepdog", "scheduler", "status"]},
+    {"name": "scheduler-remove", "command": ["sheepdog", "scheduler", "remove"]},
+    {"name": "scheduler-update", "command": ["sheepdog", "scheduler", "update"]},
+    {"name": "daemon-start", "command": ["sheepdog", "daemon", "start"]},
+    {"name": "daemon-status", "command": ["sheepdog", "daemon", "status"]},
+    {"name": "daemon-stop", "command": ["sheepdog", "daemon", "stop"]},
+    {"name": "config-defaults", "command": ["sheepdog", "config", "defaults"]},
+    {"name": "config-explain", "command": ["sheepdog", "config", "explain"]},
+    {"name": "config-validate", "command": ["sheepdog", "config", "validate"]},
+    {"name": "status", "command": ["sheepdog", "status"]},
+    {"name": "check-now", "command": ["sheepdog", "check-now"]},
+    {"name": "resume-at", "command": ["sheepdog", "resume-at"]},
+    {"name": "resume-after", "command": ["sheepdog", "resume-after"]},
+    {"name": "acknowledge", "command": ["sheepdog", "acknowledge"]},
+    {"name": "capture", "command": ["sheepdog", "capture"]}
+  ]
+}
