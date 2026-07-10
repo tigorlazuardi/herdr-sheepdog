@@ -2,7 +2,7 @@
   "dagId": "d40-adapters-capture",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d40-adapters-capture",
-  "updatedAt": null,
+  "updatedAt": "2026-07-10T06:00:59Z",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -61,7 +61,14 @@
       "acceptanceResult": null
     }
   ],
-  "assumptions": [],
+  "assumptions": [
+    {
+      "context": "preflight",
+      "decision": "integration head 7601810 confirmed ancestor of DAG branch HEAD; branch/worktree/L2/contract verified clean before dispatch",
+      "rationale": "contract preflight requirement",
+      "reversible": true
+    }
+  ],
   "escalations": [],
   "knowledgeDelta": []
 }
