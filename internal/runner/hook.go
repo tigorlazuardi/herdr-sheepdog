@@ -60,7 +60,7 @@ func RunHookWorker(ctx context.Context, spec HookWorkerSpec) (HookWorkerResult, 
 		return HookWorkerResult{NoopReason: "informational_event"}, nil
 	}
 	now := clk.Now()
-	candidate, ok, err := classifyCandidate(spec.Config, event.Data.WorkspaceID, event.Data.AgentID, event.Data.PaneID, event.Data.DetectionText, now)
+	candidate, ok, err := classifyCandidate(spec.Config, event.Data.WorkspaceID, event.Data.AgentID, event.Data.Agent, event.Data.PaneID, event.Data.DetectionText, now)
 	if err != nil || !ok {
 		return HookWorkerResult{NoopReason: "not_resumable"}, err
 	}
@@ -85,7 +85,7 @@ func RunHookWorker(ctx context.Context, spec HookWorkerSpec) (HookWorkerResult, 
 	}
 	if spec.Detector == nil {
 		d := newSnapshotDetector(nil)
-		d.Refresh(SessionSnapshot{Sessions: []SnapshotSession{{Name: candidate.Identity.SessionID, Agents: []SnapshotAgent{{ID: candidate.Identity.StableTerminalID, PaneID: candidate.Identity.PaneID, Status: herdr.AgentStatusBlocked, DetectionText: event.Data.DetectionText}}}}})
+		d.Refresh(SessionSnapshot{Sessions: []SnapshotSession{{Name: candidate.Identity.SessionID, Agents: []SnapshotAgent{{ID: candidate.Identity.StableTerminalID, Agent: event.Data.Agent, PaneID: candidate.Identity.PaneID, Status: herdr.AgentStatusBlocked, DetectionText: event.Data.DetectionText}}}}})
 		spec.Detector = d
 	}
 	if spec.Injector == nil {

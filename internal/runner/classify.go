@@ -23,20 +23,20 @@ type episodeCandidate struct {
 	DueNow   bool
 }
 
-func identityFor(sessionID, agentID, paneID string) recovery.TargetIdentity {
+func identityFor(sessionID, stableInstanceID, paneID string) recovery.TargetIdentity {
 	return recovery.TargetIdentity{
-		TargetID:         sessionID + ":" + agentID,
+		TargetID:         sessionID + ":" + stableInstanceID,
 		SessionID:        sessionID,
-		StableTerminalID: agentID,
+		StableTerminalID: stableInstanceID,
 		PaneID:           paneID,
 	}
 }
 
-func classifyCandidate(cfg config.Config, sessionID, agentID, paneID, detectionText string, now time.Time) (episodeCandidate, bool, error) {
-	if strings.TrimSpace(detectionText) == "" || strings.TrimSpace(sessionID) == "" || strings.TrimSpace(agentID) == "" || strings.TrimSpace(paneID) == "" {
+func classifyCandidate(cfg config.Config, sessionID, stableInstanceID, agentKind, paneID, detectionText string, now time.Time) (episodeCandidate, bool, error) {
+	if strings.TrimSpace(detectionText) == "" || strings.TrimSpace(sessionID) == "" || strings.TrimSpace(stableInstanceID) == "" || strings.TrimSpace(agentKind) == "" || strings.TrimSpace(paneID) == "" {
 		return episodeCandidate{}, false, nil
 	}
-	ad, ok := adapter.Lookup(agentID)
+	ad, ok := adapter.Lookup(agentKind)
 	if !ok {
 		return episodeCandidate{}, false, nil
 	}
@@ -45,7 +45,7 @@ func classifyCandidate(cfg config.Config, sessionID, agentID, paneID, detectionT
 		return episodeCandidate{}, false, nil
 	}
 
-	policy := config.EffectiveRetryPolicy(cfg, agentID)
+	policy := config.EffectiveRetryPolicy(cfg, agentKind)
 	failureKind := string(classification.Kind)
 	var parsedReset *time.Time
 	if failureKind == state.FailureKindRateLimit {
@@ -60,8 +60,8 @@ func classifyCandidate(cfg config.Config, sessionID, agentID, paneID, detectionT
 	if err != nil {
 		return episodeCandidate{}, false, err
 	}
-	identity := identityFor(sessionID, agentID, paneID)
-	evidence := recovery.RecoveryEvidence{Adapter: ad.Name(), Agent: agentID, FailureKind: failureKind, Classification: adapter.FinalLine(detectionText)}
+	identity := identityFor(sessionID, stableInstanceID, paneID)
+	evidence := recovery.RecoveryEvidence{Adapter: ad.Name(), Agent: agentKind, FailureKind: failureKind, Classification: adapter.FinalLine(detectionText)}
 	return episodeCandidate{
 		Identity: identity,
 		Evidence: evidence,

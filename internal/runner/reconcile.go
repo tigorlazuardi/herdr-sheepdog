@@ -76,7 +76,7 @@ func RunReconcile(ctx context.Context, spec ReconcileSpec) (ReconcileResult, err
 	now := clk.Now()
 	for _, session := range snapshot.Sessions {
 		for _, agent := range session.Agents {
-			candidate, ok, err := classifyCandidate(spec.Config, session.Name, agent.ID, agent.PaneID, agent.DetectionText, now)
+			candidate, ok, err := classifyCandidate(spec.Config, session.Name, agent.ID, agent.Agent, agent.PaneID, agent.DetectionText, now)
 			if err != nil {
 				return result, err
 			}

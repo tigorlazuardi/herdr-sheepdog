@@ -96,9 +96,9 @@ func snapshotForAgent(sessionID string, agent SnapshotAgent) recovery.TargetSnap
 	status := recovery.TargetStatusUnknown
 	parked := false
 	var evidence recovery.RecoveryEvidence
-	if ad, ok := adapter.Lookup(agent.ID); ok && agent.DetectionText != "" {
+	if ad, ok := adapter.Lookup(agent.Agent); ok && agent.DetectionText != "" {
 		if classification, matched := ad.Classify(agent.DetectionText); matched && classification.Matched {
-			evidence = recovery.RecoveryEvidence{Adapter: ad.Name(), Agent: agent.ID, FailureKind: string(classification.Kind), Classification: adapter.FinalLine(agent.DetectionText)}
+			evidence = recovery.RecoveryEvidence{Adapter: ad.Name(), Agent: agent.Agent, FailureKind: string(classification.Kind), Classification: adapter.FinalLine(agent.DetectionText)}
 			if ad.IsParked(agent.DetectionText) {
 				status = recovery.TargetStatusParked
 				parked = true

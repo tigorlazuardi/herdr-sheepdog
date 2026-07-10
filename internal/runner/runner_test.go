@@ -25,7 +25,7 @@ func TestHookWorkerCreatesEpisodeFromRateLimit(t *testing.T) {
 	db := openRunnerTestDB(t)
 	clk := clock.NewFake(runnerNow)
 	injector := &countingInjector{}
-	event := hookEventJSON(t, "pane.agent_status_changed", "pane-1", "default", "claude", "blocked", "Claude Code rate limit reached. Please try again in 42 seconds.")
+	event := hookEventJSON(t, "pane.agent_status_changed", "pane-1", "default", "claude-1", "claude", "blocked", "Claude Code rate limit reached. Please try again in 42 seconds.")
 
 	result, err := RunHookWorker(context.Background(), HookWorkerSpec{
 		DB:        db,
@@ -44,7 +44,7 @@ func TestHookWorkerCreatesEpisodeFromRateLimit(t *testing.T) {
 		t.Fatalf("attempt = %+v err=%v, want no immediate attempt", result.Attempt, result.AttemptErr)
 	}
 	row := readEpisode(t, db, result.EpisodeID)
-	if row.targetID != "default:claude" || row.stableTerminalID != "claude" || row.paneID != "pane-1" {
+	if row.targetID != "default:claude-1" || row.stableTerminalID != "claude-1" || row.paneID != "pane-1" {
 		t.Fatalf("identity = target %q stable %q pane %q", row.targetID, row.stableTerminalID, row.paneID)
 	}
 	if row.state != state.EpisodeStateWaiting || row.failureKind != state.FailureKindRateLimit || row.timingSource != state.TimingSourceParsedReset {
@@ -62,9 +62,10 @@ func TestHookWorkerCreatesEpisodeFromRateLimit(t *testing.T) {
 func TestHookWorkerObserveOnlyAndInformationalEventsNoop(t *testing.T) {
 	db := openRunnerTestDB(t)
 	for _, event := range [][]byte{
-		hookEventJSON(t, "pane.agent_status_changed", "pane-1", "default", "unknown", "blocked", "Claude Code rate limit reached. Please try again in 42 seconds."),
-		hookEventJSON(t, "pane.created", "pane-1", "default", "claude", "blocked", "Claude Code rate limit reached. Please try again in 42 seconds."),
-		hookEventJSON(t, "pane.agent_detected", "pane-1", "default", "claude", "blocked", ""),
+		hookEventJSON(t, "pane.agent_status_changed", "pane-1", "default", "unknown-1", "unknown", "blocked", "Claude Code rate limit reached. Please try again in 42 seconds."),
+		hookEventJSON(t, "pane.agent_status_changed", "pane-1", "default", "", "claude", "blocked", "Claude Code rate limit reached. Please try again in 42 seconds."),
+		hookEventJSON(t, "pane.created", "pane-1", "default", "claude-1", "claude", "blocked", "Claude Code rate limit reached. Please try again in 42 seconds."),
+		hookEventJSON(t, "pane.agent_detected", "pane-1", "default", "claude-1", "claude", "blocked", ""),
 	} {
 		if _, err := RunHookWorker(context.Background(), HookWorkerSpec{DB: db, EventJSON: event, Config: config.Defaults(), Clock: clock.NewFake(runnerNow), Injector: &countingInjector{}}); err != nil {
 			t.Fatalf("RunHookWorker noop: %v", err)
@@ -80,7 +81,7 @@ func TestHookWorkerTransientImmediateAttempt(t *testing.T) {
 	clk := clock.NewFake(runnerNow)
 	injector := &countingInjector{}
 	evidence := "Codex network error: gateway timeout; retry"
-	event := hookEventJSON(t, "pane.agent_detected", "pane-1", "default", "codex", "blocked", evidence)
+	event := hookEventJSON(t, "pane.agent_detected", "pane-1", "default", "codex-a", "codex", "blocked", evidence)
 
 	result, err := RunHookWorker(context.Background(), HookWorkerSpec{DB: db, EventJSON: event, Config: config.Defaults(), Clock: clk, Injector: injector})
 	if err != nil {
@@ -100,7 +101,7 @@ func TestHookWorkerTransientImmediateAttempt(t *testing.T) {
 
 func TestHookWorkerIdempotentActiveEpisode(t *testing.T) {
 	db := openRunnerTestDB(t)
-	event := hookEventJSON(t, "pane.agent_detected", "pane-1", "default", "codex", "blocked", "Codex CLI rate limit reached. Retry in 2 minutes.")
+	event := hookEventJSON(t, "pane.agent_detected", "pane-1", "default", "codex-a", "codex", "blocked", "Codex CLI rate limit reached. Retry in 2 minutes.")
 	first, err := RunHookWorker(context.Background(), HookWorkerSpec{DB: db, EventJSON: event, Config: config.Defaults(), Clock: clock.NewFake(runnerNow), Injector: &countingInjector{}})
 	if err != nil {
 		t.Fatalf("first RunHookWorker: %v", err)
@@ -122,9 +123,9 @@ func TestReconcileRunInspectsWaitingPanesAndSweepsDue(t *testing.T) {
 	clk := clock.NewFake(runnerNow)
 	injector := &countingInjector{}
 	server := startRunnerFakeHerdr(t, snapshotHandler(t, []map[string]any{
-		{"id": "claude", "pane_id": "pane-waiting", "status": "blocked", "detection_text": "Claude Code rate limit reached. Please try again in 2 minutes."},
-		{"id": "codex", "pane_id": "pane-due", "status": "blocked", "detection_text": "Codex provider error: bad gateway; retry"},
-		{"id": "unknown", "pane_id": "pane-observe", "status": "blocked", "detection_text": "Codex provider error: bad gateway; retry"},
+		{"id": "claude-1", "agent": "claude", "pane_id": "pane-waiting", "status": "blocked", "detection_text": "Claude Code rate limit reached. Please try again in 2 minutes."},
+		{"id": "codex-a", "agent": "codex", "pane_id": "pane-due", "status": "blocked", "detection_text": "Codex provider error: bad gateway; retry"},
+		{"id": "unknown-1", "agent": "unknown", "pane_id": "pane-observe", "status": "blocked", "detection_text": "Codex provider error: bad gateway; retry"},
 	}))
 
 	result, err := RunReconcile(context.Background(), ReconcileSpec{DB: db, Client: herdr.NewClient(server.SocketPath()), Config: config.Defaults(), Clock: clk, Injector: injector, WorkerCount: 1})
@@ -140,8 +141,8 @@ func TestReconcileRunInspectsWaitingPanesAndSweepsDue(t *testing.T) {
 	if got := injector.count.Load(); got != 1 {
 		t.Fatalf("injections = %d, want 1", got)
 	}
-	assertTargetState(t, db, "default:claude", state.EpisodeStateWaiting)
-	assertTargetState(t, db, "default:codex", state.EpisodeStateDue)
+	assertTargetState(t, db, "default:claude-1", state.EpisodeStateWaiting)
+	assertTargetState(t, db, "default:codex-a", state.EpisodeStateDue)
 	if len(result.Sweep.Episodes) != 1 || result.Sweep.Episodes[0].Err != nil || !result.Sweep.Episodes[0].Result.Injected {
 		t.Fatalf("sweep = %+v", result.Sweep)
 	}
@@ -149,9 +150,10 @@ func TestReconcileRunInspectsWaitingPanesAndSweepsDue(t *testing.T) {
 
 func TestReconcileRunDecodesAdditiveDetectionTextWithoutHerdrSharedStruct(t *testing.T) {
 	db := openRunnerTestDB(t)
-	server := startRunnerFakeHerdr(t, snapshotHandler(t, []map[string]any{{
-		"id": "codex", "pane_id": "pane-1", "status": "blocked", "detection_text": "Codex CLI rate limit reached. Retry in 2 minutes.", "extra": "ignored",
-	}}))
+	server := startRunnerFakeHerdr(t, snapshotHandler(t, []map[string]any{
+		{"id": "codex-a", "agent": "codex", "pane_id": "pane-1", "status": "blocked", "detection_text": "Codex CLI rate limit reached. Retry in 2 minutes.", "extra": "ignored"},
+		{"agent": "claude", "pane_id": "pane-missing-id", "status": "blocked", "detection_text": "Claude Code rate limit reached. Please try again in 2 minutes."},
+	}))
 	result, err := RunReconcile(context.Background(), ReconcileSpec{DB: db, Client: herdr.NewClient(server.SocketPath()), Config: config.Defaults(), Clock: clock.NewFake(runnerNow), Injector: &countingInjector{}})
 	if err != nil {
 		t.Fatalf("RunReconcile: %v", err)
@@ -159,20 +161,20 @@ func TestReconcileRunDecodesAdditiveDetectionTextWithoutHerdrSharedStruct(t *tes
 	if len(result.CreatedEpisodeIDs) != 1 {
 		t.Fatalf("created = %v, want 1", result.CreatedEpisodeIDs)
 	}
-	assertTargetState(t, db, "default:codex", state.EpisodeStateWaiting)
+	assertTargetState(t, db, "default:codex-a", state.EpisodeStateWaiting)
 }
 
 func TestOverdueCollapseSingleInjection(t *testing.T) {
 	db := openRunnerTestDB(t)
 	past := runnerNow.Add(-4 * time.Hour)
 	if err := state.CreateEpisode(context.Background(), db, state.EpisodeSpec{
-		ID: "ep-overdue", TargetID: "default:codex", SessionID: "default", StableTerminalID: "codex", PaneID: "pane-1",
+		ID: "ep-overdue", TargetID: "default:codex-a", SessionID: "default", StableTerminalID: "codex-a", PaneID: "pane-1",
 		Adapter: "codex", Agent: "codex", FailureKind: state.FailureKindTransient, Classification: "Codex network error: gateway timeout; retry", TimingSource: state.TimingSourceImmediate, DueAt: &past,
 	}, runnerNow); err != nil {
 		t.Fatalf("create overdue episode: %v", err)
 	}
 	injector := &countingInjector{}
-	server := startRunnerFakeHerdr(t, snapshotHandler(t, []map[string]any{{"id": "codex", "pane_id": "pane-1", "status": "blocked", "detection_text": "Codex network error: gateway timeout; retry"}}))
+	server := startRunnerFakeHerdr(t, snapshotHandler(t, []map[string]any{{"id": "codex-a", "agent": "codex", "pane_id": "pane-1", "status": "blocked", "detection_text": "Codex network error: gateway timeout; retry"}}))
 
 	result, err := RunReconcile(context.Background(), ReconcileSpec{DB: db, Client: herdr.NewClient(server.SocketPath()), Config: config.Defaults(), Clock: clock.NewFake(runnerNow), Injector: injector, WorkerCount: 1})
 	if err != nil {
@@ -194,15 +196,15 @@ func TestOverdueConcurrentHookAndReconcileSingleInjection(t *testing.T) {
 	db := openRunnerTestDB(t)
 	past := runnerNow.Add(-4 * time.Hour)
 	if err := state.CreateEpisode(context.Background(), db, state.EpisodeSpec{
-		ID: "ep-race", TargetID: "default:codex", SessionID: "default", StableTerminalID: "codex", PaneID: "pane-1",
+		ID: "ep-race", TargetID: "default:codex-a", SessionID: "default", StableTerminalID: "codex-a", PaneID: "pane-1",
 		Adapter: "codex", Agent: "codex", FailureKind: state.FailureKindTransient, Classification: "Codex network error: gateway timeout; retry", TimingSource: state.TimingSourceImmediate, DueAt: &past,
 	}, runnerNow); err != nil {
 		t.Fatalf("create overdue episode: %v", err)
 	}
 	injector := &countingInjector{block: make(chan struct{})}
-	server := startRunnerFakeHerdr(t, snapshotHandler(t, []map[string]any{{"id": "codex", "pane_id": "pane-1", "status": "blocked", "detection_text": "Codex network error: gateway timeout; retry"}}))
+	server := startRunnerFakeHerdr(t, snapshotHandler(t, []map[string]any{{"id": "codex-a", "agent": "codex", "pane_id": "pane-1", "status": "blocked", "detection_text": "Codex network error: gateway timeout; retry"}}))
 	sem := recovery.NewInjectionSemaphore()
-	event := hookEventJSON(t, "pane.agent_detected", "pane-1", "default", "codex", "blocked", "Codex network error: gateway timeout; retry")
+	event := hookEventJSON(t, "pane.agent_detected", "pane-1", "default", "codex-a", "codex", "blocked", "Codex network error: gateway timeout; retry")
 	start := make(chan struct{})
 	var wg sync.WaitGroup
 	var errs [2]error
@@ -277,9 +279,9 @@ func openRunnerTestDB(t *testing.T) *sql.DB {
 	return db
 }
 
-func hookEventJSON(t *testing.T, event, paneID, workspaceID, agent, status, detectionText string) []byte {
+func hookEventJSON(t *testing.T, event, paneID, workspaceID, agentID, agent, status, detectionText string) []byte {
 	t.Helper()
-	payload := map[string]any{"event": event, "data": map[string]any{"pane_id": paneID, "workspace_id": workspaceID, "agent": agent, "agent_status": status, "detection_text": detectionText}}
+	payload := map[string]any{"event": event, "data": map[string]any{"pane_id": paneID, "workspace_id": workspaceID, "id": agentID, "agent": agent, "agent_status": status, "detection_text": detectionText}}
 	out, err := json.Marshal(payload)
 	if err != nil {
 		t.Fatalf("marshal hook event: %v", err)

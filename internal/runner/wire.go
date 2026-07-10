@@ -12,7 +12,8 @@ type PluginEvent struct {
 type PluginEventData struct {
 	PaneID        string `json:"pane_id"`
 	WorkspaceID   string `json:"workspace_id"`
-	AgentID       string `json:"agent"`
+	Agent         string `json:"agent"`
+	AgentID       string `json:"id"`
 	AgentStatus   string `json:"agent_status"`
 	DetectionText string `json:"detection_text"`
 }
@@ -30,6 +31,7 @@ type SnapshotSession struct {
 
 type SnapshotAgent struct {
 	ID            string            `json:"id"`
+	Agent         string            `json:"agent"`
 	PaneID        string            `json:"pane_id"`
 	Status        herdr.AgentStatus `json:"status"`
 	DetectionText string            `json:"detection_text"`
