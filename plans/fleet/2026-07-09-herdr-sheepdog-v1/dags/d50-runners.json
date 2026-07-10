@@ -2,7 +2,7 @@
   "dagId": "d50-runners",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d50-runners",
-  "updatedAt": "2026-07-10T12:04:55.714445+00:00",
+  "updatedAt": "2026-07-10T12:17:00.751378+00:00",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -34,14 +34,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "d379dae",
+      "artifactPointer": "internal/runner/{daemon,daemon_test,detector}.go",
+      "reviewVerdict": "pass (inline frontier review: found+diagnosed two real bugs in pre-existing WIP \u2014 wrong events.subscribe wire field name vs shared herdr schema, missing bootstrap classification pass \u2014 worker fixed both; independently re-verified gofmt/vet/build, acceptance command x3 repeats stable, full go test ./..., and go test -race ./internal/runner/... all green)",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "go test ./internal/runner/... -run \"Test(Daemon|Reconnect|Snapshot|Dedupe|Move)\"",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t03-concurrent",
@@ -90,6 +90,12 @@
       "context": "Corrective re-verification after captain-directed resume: worktree had gained uncommitted t02-daemon groundwork (modified detector.go + new daemon.go/daemon_test.go referencing undefined snapshotDetector.updatePaneAddress) mixed in after t01 commit 75f604f, which broke go vet.",
       "decision": "Stashed the dirty t02 files (git stash push -u -m d50-t02-daemon-wip-preserve-before-t01-reverify) to isolate and re-verify t01 at clean commit 75f604f: gofmt/vet/build clean, exact acceptance command green, full go test ./... regression green. Only then closed t01 edge gate. t02 groundwork preserved in stash for reuse/reapplication under t02 proper.",
       "rationale": "Edge gate must reflect a provably green, isolated commit, not a worktree contaminated by a later unfinished task; stashing is reversible and loses no work.",
+      "reversible": true
+    },
+    {
+      "context": "Preserved t02-daemon WIP (stashed then reapplied) used data.agent_status for the events.subscribe RPC stream, copying the Hook-env-var HERDR_PLUGIN_EVENT_JSON field name; but internal/herdr (shared, already merged) fixes that stream to data.status/data.id per schema_fixture.json, and herdr.Event.Validate() silently drops any event that does not match, so daemon never saw subscribed events. Bootstrap session.snapshot agents were also never classified into episodes on daemon start, unlike ReconcileRun.",
+      "decision": "Fixed daemonEventData wire tag to json:\"status\" for the events.subscribe path (Hook-worker-only HERDR_PLUGIN_EVENT_JSON still additively uses agent/agent_status via t01 PluginEventData, which is a separate, unvalidated delivery path); added a one-time bootstrap classify-create-if-absent-attempt pass over the initial session.snapshot, reusing the same helper as per-event handling and ReconcileRun rather than duplicating logic a third time.",
+      "rationale": "internal/herdr is out of scope to modify; the shared package already fixes the required wire shape for the RPC event stream, so internal/runner must conform to it rather than the other way around. Bootstrap classification is required for Daemon to satisfy SPEC story 22 and the tasks own \"Snapshot\" test-name bucket.",
       "reversible": true
     }
   ],
