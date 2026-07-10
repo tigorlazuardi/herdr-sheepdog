@@ -2,7 +2,7 @@
   "dagId": "d10-herdr-config-cli",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d10-herdr-config-cli",
-  "updatedAt": "2026-07-10T12:30:49+07:00",
+  "updatedAt": "2026-07-10T12:38:58+07:00",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -51,14 +51,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "medium",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "432f5e16a988e6c10ff7b3c6e58e76711fb8fda6",
+      "artifactPointer": "432f5e16a988e6c10ff7b3c6e58e76711fb8fda6 — internal/observability/{logging.go,logging_test.go}, internal/command/{status.go,command.go,integration_test.go}, Makefile(test-herdr-cli target)",
+      "reviewVerdict": "pass",
       "needsDb": false,
       "needsBrowser": false,
       "checkCommand": "make test-herdr-cli",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     }
   ],
   "assumptions": [
@@ -90,6 +90,24 @@
       "context": "t02-config-cli: TestLoadUnknownKeyFailsClosed assertion wording",
       "decision": "assert errors.Is(err, ErrInvalidConfig) plus substring match on actual go-toml/v2 strict-mode wording (\"strict mode: fields in the document are missing in the target struct\") instead of a hand-picked \"unknown\" substring",
       "rationale": "strict-mode fail-closed detection itself was verified working; only the test wording was wrong, not the behavior",
+      "reversible": true
+    },
+    {
+      "context": "t03-observability: no persistent SQLite status state implemented yet (later DAG)",
+      "decision": "status shell formalized as schema-versioned type (StatusShell) with zero aggregates and empty bounded-dimension maps now, wired for later DAGs to populate",
+      "rationale": "keeps status --json contract stable/documented immediately without faking real aggregate data; avoids leaking target/pane identifiers into aggregates per SPEC line 182",
+      "reversible": true
+    },
+    {
+      "context": "t03-observability: privacy boundary for screen/prompt/capture/env content in logs",
+      "decision": "redacting slog.Handler drops forbidden content-bearing field keys entirely (screen, prompt, free_text, capture, environment, env_value, env) rather than only redacting sensitive-named fields (token, password, secret, api_key, credential, auth, cookie, key_material) to literal redacted marker; applied as a handler wrapper so it holds regardless of call site, not just at call sites that remember to redact",
+      "rationale": "SPEC line 184 requires complete exclusion (not just redaction) of screen/prompt/capture/env content, and always-visible redacted marker only for secret-like field names; handler-level enforcement is fail-closed defense in depth",
+      "reversible": true
+    },
+    {
+      "context": "t03-observability: DAG integration checkCommand make test-herdr-cli did not exist before this task",
+      "decision": "created test-herdr-cli Makefile target running CGO_ENABLED=0 go test ./... (full module, includes new black-box binharness+fakeherdr integration test exercising protocol/config/CLI/observability together)",
+      "rationale": "go test ./... at this point in the DAG already includes the new internal/command/integration_test.go black-box suite plus all unit suites, so it is a meaningful full-DAG integration gate, not a no-op",
       "reversible": true
     }
   ],
