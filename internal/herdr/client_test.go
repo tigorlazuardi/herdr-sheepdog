@@ -319,7 +319,7 @@ foundAssumption:
 	if err != nil {
 		t.Skipf("skipping live schema diff: herdr binary not found: %v", err)
 	}
-	cmd := exec.Command(path, "api", "schema")
+	cmd := exec.Command(path, "api", "schema", "--json")
 	out, err := cmd.Output()
 	if err != nil {
 		t.Skipf("skipping live schema diff: herdr api schema unavailable or failed: %v", err)

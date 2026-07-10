@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -83,7 +84,7 @@ func runLeasedAttemptOnceForObservation(ctx context.Context, sem *recovery.Injec
 	}
 }
 
-func observationAttemptKey(episodeID string, candidate episodeCandidate) string {
+func observationAttemptKey(episodeID string, candidate episodeCandidate, attempts int) string {
 	return strings.Join([]string{
 		episodeID,
 		candidate.Identity.TargetID,
@@ -92,6 +93,7 @@ func observationAttemptKey(episodeID string, candidate episodeCandidate) string 
 		candidate.Evidence.Agent,
 		candidate.Evidence.FailureKind,
 		candidate.Evidence.Classification,
+		strconv.Itoa(attempts),
 	}, "\x00")
 }
 
@@ -103,14 +105,15 @@ type sweepObservation struct {
 	agent            string
 	failureKind      string
 	classification   string
+	attempts         int
 }
 
 func (o sweepObservation) attemptKey() string {
-	return strings.Join([]string{o.episodeID, o.targetID, o.stableTerminalID, o.paneID, o.agent, o.failureKind, o.classification}, "\x00")
+	return strings.Join([]string{o.episodeID, o.targetID, o.stableTerminalID, o.paneID, o.agent, o.failureKind, o.classification, strconv.Itoa(o.attempts)}, "\x00")
 }
 
 func queryDueSweepObservations(ctx context.Context, db *sql.DB, now time.Time) ([]sweepObservation, error) {
-	rows, err := db.QueryContext(ctx, `SELECT id, target_id, stable_terminal_id, pane_id, agent, failure_kind, classification FROM failure_episode WHERE state = ? AND (due_at IS NULL OR due_at <= ?) ORDER BY due_at ASC, id ASC`, state.EpisodeStateDue, formatRunnerTimestamp(now))
+	rows, err := db.QueryContext(ctx, `SELECT id, target_id, stable_terminal_id, pane_id, agent, failure_kind, classification, attempts FROM failure_episode WHERE state = ? AND (due_at IS NULL OR due_at <= ?) ORDER BY due_at ASC, id ASC`, state.EpisodeStateDue, formatRunnerTimestamp(now))
 	if err != nil {
 		return nil, fmt.Errorf("query due failure episodes: %w", err)
 	}
@@ -119,7 +122,7 @@ func queryDueSweepObservations(ctx context.Context, db *sql.DB, now time.Time) (
 	var observations []sweepObservation
 	for rows.Next() {
 		var observation sweepObservation
-		if err := rows.Scan(&observation.episodeID, &observation.targetID, &observation.stableTerminalID, &observation.paneID, &observation.agent, &observation.failureKind, &observation.classification); err != nil {
+		if err := rows.Scan(&observation.episodeID, &observation.targetID, &observation.stableTerminalID, &observation.paneID, &observation.agent, &observation.failureKind, &observation.classification, &observation.attempts); err != nil {
 			return nil, fmt.Errorf("query due failure episodes: %w", err)
 		}
 		observations = append(observations, observation)

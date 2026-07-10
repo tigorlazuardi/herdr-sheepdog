@@ -118,23 +118,24 @@ func createEpisodeIfAbsent(ctx context.Context, db *sql.DB, candidate episodeCan
 	return candidate.Spec.ID, true, nil
 }
 
-func episodeDueNow(ctx context.Context, db *sql.DB, episodeID string, now time.Time) (bool, error) {
+func episodeDueNow(ctx context.Context, db *sql.DB, episodeID string, now time.Time) (bool, int, error) {
 	var stateText string
 	var dueText sql.NullString
-	if err := db.QueryRowContext(ctx, `SELECT state, due_at FROM failure_episode WHERE id = ?`, episodeID).Scan(&stateText, &dueText); err != nil {
-		return false, fmt.Errorf("read failure episode due time: %w", err)
+	var attempts int
+	if err := db.QueryRowContext(ctx, `SELECT state, due_at, attempts FROM failure_episode WHERE id = ?`, episodeID).Scan(&stateText, &dueText, &attempts); err != nil {
+		return false, 0, fmt.Errorf("read failure episode due time: %w", err)
 	}
 	if stateText != state.EpisodeStateDue {
-		return false, nil
+		return false, attempts, nil
 	}
 	if !dueText.Valid || dueText.String == "" {
-		return true, nil
+		return true, attempts, nil
 	}
 	dueAt, err := time.Parse(time.RFC3339Nano, dueText.String)
 	if err != nil {
-		return false, fmt.Errorf("parse failure episode due_at: %w", err)
+		return false, 0, fmt.Errorf("parse failure episode due_at: %w", err)
 	}
-	return !dueAt.After(now), nil
+	return !dueAt.After(now), attempts, nil
 }
 
 func newEpisodeID() string {

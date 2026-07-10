@@ -212,8 +212,9 @@ func (r *daemonRunner) classifyCreateAndAttempt(ctx context.Context, sessionID, 
 		result.CreatedEpisodeIDs = append(result.CreatedEpisodeIDs, episodeID)
 	}
 	dueNow := candidate.DueNow
+	attempts := 0
 	if !created {
-		dueNow, err = episodeDueNow(ctx, r.spec.DB, episodeID, now)
+		dueNow, attempts, err = episodeDueNow(ctx, r.spec.DB, episodeID, now)
 		if err != nil {
 			return err
 		}
@@ -221,7 +222,7 @@ func (r *daemonRunner) classifyCreateAndAttempt(ctx context.Context, sessionID, 
 	if !dueNow {
 		return nil
 	}
-	attempt, attemptErr, _ := runLeasedAttemptOnceForObservation(ctx, r.spec.Semaphore, observationAttemptKey(episodeID, candidate), func() (recovery.AttemptResult, error) {
+	attempt, attemptErr, _ := runLeasedAttemptOnceForObservation(ctx, r.spec.Semaphore, observationAttemptKey(episodeID, candidate, attempts), func() (recovery.AttemptResult, error) {
 		return recovery.RunLeasedAttempt(ctx, r.spec.DB, recovery.AttemptSpec{
 			EpisodeID:  episodeID,
 			HolderID:   r.spec.HolderID,

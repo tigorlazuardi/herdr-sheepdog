@@ -73,9 +73,10 @@ func RunHookWorker(ctx context.Context, spec HookWorkerSpec) (HookWorkerResult, 
 		result.CreatedEpisodeID = episodeID
 	}
 	dueNow := candidate.DueNow
+	attempts := 0
 	if !created {
 		var err error
-		dueNow, err = episodeDueNow(ctx, spec.DB, episodeID, now)
+		dueNow, attempts, err = episodeDueNow(ctx, spec.DB, episodeID, now)
 		if err != nil {
 			return HookWorkerResult{}, err
 		}
@@ -91,7 +92,7 @@ func RunHookWorker(ctx context.Context, spec HookWorkerSpec) (HookWorkerResult, 
 	if spec.Injector == nil {
 		return result, fmt.Errorf("injector is required for due hook episode")
 	}
-	attempt, attemptErr, _ := runLeasedAttemptOnceForObservation(ctx, spec.Semaphore, observationAttemptKey(episodeID, candidate), func() (recovery.AttemptResult, error) {
+	attempt, attemptErr, _ := runLeasedAttemptOnceForObservation(ctx, spec.Semaphore, observationAttemptKey(episodeID, candidate, attempts), func() (recovery.AttemptResult, error) {
 		return recovery.RunLeasedAttempt(ctx, spec.DB, recovery.AttemptSpec{
 			EpisodeID:  episodeID,
 			HolderID:   spec.HolderID,

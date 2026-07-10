@@ -94,12 +94,67 @@ func TestConcurrentHookReconcileDaemonSingleInjection(t *testing.T) {
 	}
 }
 
+func TestAttemptGuardAllowsNextDueCycleOnSameSemaphore(t *testing.T) {
+	db := openRunnerTestDB(t)
+	past := runnerNow.Add(-4 * time.Hour)
+	if err := state.CreateEpisode(context.Background(), db, state.EpisodeSpec{
+		ID: "ep-retry-cycle", TargetID: "default:codex-a", SessionID: "default", StableTerminalID: "codex-a", PaneID: "pane-1",
+		Adapter: "codex", Agent: "codex", FailureKind: state.FailureKindTransient, Classification: "Codex network error: gateway timeout; retry", TimingSource: state.TimingSourceImmediate, DueAt: &past,
+	}, runnerNow); err != nil {
+		t.Fatalf("create overdue episode: %v", err)
+	}
+
+	clk := clock.NewFake(runnerNow)
+	injector := &countingInjector{block: make(chan struct{})}
+	sem := recovery.NewInjectionSemaphore()
+	event := hookEventJSON(t, "pane.agent_detected", "pane-1", "default", "codex-a", "codex", "blocked", "Codex network error: gateway timeout; retry")
+	runCycle := func(cycle int, wantCount int64) {
+		t.Helper()
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		errs := make([]error, 3)
+		for i := range errs {
+			wg.Add(1)
+			go func(index int) {
+				defer wg.Done()
+				<-start
+				result, err := RunHookWorker(context.Background(), HookWorkerSpec{DB: db, EventJSON: event, Config: config.Defaults(), Clock: clk, Injector: injector, Semaphore: sem})
+				errs[index] = nonLeaseAttemptErr(err, result.AttemptErr)
+			}(i)
+		}
+		close(start)
+		waitUntil(t, func() bool { return injector.count.Load() == wantCount })
+		close(injector.block)
+		wg.Wait()
+		for i, err := range errs {
+			if err != nil {
+				t.Fatalf("cycle %d runner %d err = %v", cycle, i, err)
+			}
+		}
+		if got := injector.count.Load(); got != wantCount {
+			t.Fatalf("cycle %d injections = %d, want %d", cycle, got, wantCount)
+		}
+	}
+
+	runCycle(1, 1)
+	row := readEpisode(t, db, "ep-retry-cycle")
+	if row.state != state.EpisodeStateDue || row.attempts != 1 {
+		t.Fatalf("after cycle 1 row = %+v, want due with one attempt", row)
+	}
+
+	injector.block = make(chan struct{})
+	clk.Advance(2 * time.Minute)
+	runCycle(2, 2)
+	row = readEpisode(t, db, "ep-retry-cycle")
+	if row.state != state.EpisodeStateDue || row.attempts != 2 {
+		t.Fatalf("after cycle 2 row = %+v, want due with two attempts", row)
+	}
+}
+
 func TestConcurrentRunnersRobustShutdown(t *testing.T) {
 	db := openRunnerTestDB(t)
 	subscribed := make(chan struct{}, 1)
-	server := startRunnerFakeHerdr(t, concurrentRunnerHandler(t, subscribed, []map[string]any{
-		{"id": "codex-a", "agent": "codex", "pane_id": "pane-1", "status": "blocked", "detection_text": "Codex network error: gateway timeout; retry"},
-	}))
+	server := startRunnerFakeHerdr(t, concurrentRunnerHandler(t, subscribed, nil))
 	injector := &countingInjector{}
 	sem := recovery.NewInjectionSemaphore()
 	event := hookEventJSON(t, "pane.agent_detected", "pane-1", "default", "codex-a", "codex", "blocked", "Codex network error: gateway timeout; retry")
