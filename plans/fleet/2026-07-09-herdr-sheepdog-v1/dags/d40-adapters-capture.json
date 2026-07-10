@@ -2,7 +2,7 @@
   "dagId": "d40-adapters-capture",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d40-adapters-capture",
-  "updatedAt": "2026-07-10T06:15:24Z",
+  "updatedAt": "2026-07-10T11:20:00Z",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -51,14 +51,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "blocked",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": "not-attempted",
+      "edgeGateStatus": "passed",
+      "commitSha": "98a7fcb8f72a9a31296ab1782ee8d7d619015b2c",
+      "artifactPointer": "internal/capture/{capture.go,capture_test.go}; Makefile (+test-adapters-capture target)",
+      "reviewVerdict": "pass",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "make test-adapters-capture",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     }
   ],
   "assumptions": [
@@ -79,14 +79,32 @@
       "decision": "added adapter.Lookup(name) as the single Supported-Agent allowlist reused by inject.Injector.Resume to refuse Observe-Only agents before any Sender.Call",
       "rationale": "avoids a second parallel allowlist diverging from internal/adapter classification package",
       "reversible": true
+    },
+    {
+      "context": "t03-capture resume session (fresh orchestrator session, turn-limit avoidance)",
+      "decision": "resumed DAG from existing branch/L2 only; re-verified t01/t02 unchanged (33c46a5, 2bfb0c3) before dispatching a single codex-frontier-worker for t03-capture; acted as inline frontier reviewer myself per contract (no separate reviewer spawn) rather than spawning codex-frontier-reviewer, consistent with frontier-orchestrator review topology",
+      "rationale": "prior session's two zero-work worker spawns were an infra/turn-limit budget exhaustion signal after t01+t02 consumed ~1.8M tokens in one session, not a defect in the t03 spec; a fresh session with full budget was sufficient to complete t03 in one worker attempt",
+      "reversible": true
+    },
+    {
+      "context": "t03-capture scope boundary",
+      "decision": "implemented internal/capture package only (Strip/Redact/NewPreview/Save) as pure package-level logic mirroring t01 (internal/adapter) and t02 (internal/inject) shape; did NOT wire the CLI `capture` command in internal/command/command.go (left its existing NotReady stub untouched) and did NOT add a new Herdr RPC method to fetch live pane/screen content",
+      "rationale": "contract's checkCommand `make test-adapters-capture` only requires the capture package + adapter/inject integration test to pass; no RPC method exists yet to read pane content (only session.snapshot and pane.send_keys), and inventing one here would be scope creep beyond 'capability-specific packages/tests/config named by task' into CLI/RPC wiring that belongs with whichever later DAG adds pane-content retrieval; task description text ('implement deterministic stripping/redaction, mandatory preview, atomic 0600 local save/no upload') matches the package-level scope actually delivered",
+      "reversible": true
+    },
+    {
+      "context": "t03-capture Makefile integration check",
+      "decision": "made `test-adapters-capture` run `go test ./internal/adapter/... ./internal/inject/... ./internal/capture/...` together as the DAG's last-task integration check",
+      "rationale": "contract states the last task 'carries the level-DAG integration check'; running all three packages built across this DAG in one target satisfies that without requiring cross-package wiring that isn't otherwise specified",
+      "reversible": true
     }
   ],
   "escalations": [
     {
       "taskId": "t03-capture",
-      "context": "Two consecutive codex-frontier-worker spawns for t03-capture returned immediately (14.2s, 0 tool uses, no output) with a system-injected \"You have reached your turn limit. Wrap up immediately\" message appearing before the worker took any action. This happened on both attempt 1 and attempt 2 (contract caps at two implementation attempts). t01-adapters (1.0M tokens) and t02-injection (769.8k tokens) both ran full-length frontier sessions immediately prior in this same DAG run, consuming ~1.8M tokens; the t03 failures are consistent with a run-level turn/token budget ceiling being hit rather than any defect in the t03 task spec or prompt.",
-      "decision": "Do not spend a third attempt (contract bounds attempts at two). Report DAG_FAILED (partial) to captain with t01/t02 fully passed and committed, t03-capture blocked, and recommend captain re-dispatch t03-capture alone (e.g. fresh session/budget or non-background foreground spawn) rather than re-running the whole DAG.",
-      "rationale": "Frontier-orchestrator hard-fail path per DAG contract: report captain directly, no separate reviewer escalation needed since I already act as inline frontier reviewer. Avoids masking an infra/budget issue as a task-content failure.",
+      "context": "Prior session: two consecutive codex-frontier-worker spawns for t03-capture returned immediately (14.2s, 0 tool uses, no output) with a system turn-limit message, immediately after t01/t02 consumed ~1.8M tokens in the same session. Resolved in this fresh session: single codex-frontier-worker spawn completed t03-capture cleanly (298.7k tokens, 14 tool uses, 181s), inline frontier review + independent re-run of gofmt/vet/build/make test-adapters-capture/full go test ./... all green.",
+      "decision": "DAG_COMPLETE. No further re-dispatch needed.",
+      "rationale": "Confirms prior escalation's own hypothesis: the failure was session-level turn/token budget exhaustion, not a t03 task-content defect.",
       "reversible": true
     }
   ],
