@@ -2,7 +2,7 @@
   "dagId": "d50-runners",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d50-runners",
-  "updatedAt": null,
+  "updatedAt": "2026-07-10T11:40:22.620707Z",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -61,7 +61,32 @@
       "acceptanceResult": null
     }
   ],
-  "assumptions": [],
+  "assumptions": [
+    {
+      "context": "Adapter classification needs bottom-region evidence text but shared internal/herdr wire structs (Agent/Event) only carry status/id/pane_id per existing schema fixture.",
+      "decision": "internal/runner decodes its own local, additive wire structs (session.snapshot result agents[].detection_text; hook HERDR_PLUGIN_EVENT_JSON data.detection_text; pane.moved data.old_pane_id) via herdr.Client.Call generic result param, without modifying internal/herdr shared package.",
+      "rationale": "Keeps shared schema/fixture package untouched (lower blast radius across already-merged DAGs), stays fail-closed (missing field => no classification => Observe-Only, never crashes), additive fields are tolerated per SPEC schema policy.",
+      "reversible": true
+    },
+    {
+      "context": "Recovery Target needs a stable identity independent of mutable pane_id for pane.moved support.",
+      "decision": "TargetID = session_id + \":\" + stable_terminal_id, where stable_terminal_id is the Herdr agent id. pane.moved updates only the pane_id address for the same TargetID/StableTerminalID; it never changes TargetID.",
+      "rationale": "Matches SPEC stories 29/30/61: stable identity survives moves, heuristic correlation forbidden, reclassification only when stable identity is unavailable.",
+      "reversible": true
+    },
+    {
+      "context": "DAG contract Touches guidance restricts each task to capability-specific packages and checkCommand for t01/t02 is scoped to go test ./internal/runner/...",
+      "decision": "internal/runner is implemented as a pure Go API layer (HookWorker/ReconcileRun/Daemon) with its own tests; CLI wiring into internal/command (urfave/cli commands, HERDR_PLUGIN_EVENT_JSON stdout formatting for real hook binary) is out of scope for d50 and left for a later DAG.",
+      "rationale": "Avoids touching unrelated product areas (internal/command) not named by any d50 task, matches literal checkCommand scope.",
+      "reversible": true
+    },
+    {
+      "context": "Replayed lifecycle events (pane.created/pane.agent_detected/pane.moved) and concurrent hook+reconcile+daemon must not create duplicate Failure Episodes for the same target.",
+      "decision": "Runner layer checks for an existing active episode per TargetID before creating a new one (idempotent create-if-absent) rather than adding new SQL uniqueness schema/migrations. Minimal additive state-package read helper is allowed only if strictly required, staying within the existing failure_episode/recovery_lease tables (no new migrations).",
+      "rationale": "No new migrations keeps state package generated Go-Jet/Goose surface stable across DAGs; existing AcquireLease exclusivity plus episode-exists check is sufficient to prove one-injection semantics.",
+      "reversible": true
+    }
+  ],
   "escalations": [],
   "knowledgeDelta": []
 }
