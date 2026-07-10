@@ -2,7 +2,7 @@
   "dagId": "d40-adapters-capture",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d40-adapters-capture",
-  "updatedAt": "2026-07-10T06:00:59Z",
+  "updatedAt": "2026-07-10T06:07:41Z",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -17,14 +17,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "33c46a5dffa7c55168fe44ac1dc8d1d48ec1196e",
+      "artifactPointer": "internal/adapter/{adapter.go,claude.go,codex.go,adapter_test.go}",
+      "reviewVerdict": "pass",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "go test ./internal/adapter/...",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t02-injection",
