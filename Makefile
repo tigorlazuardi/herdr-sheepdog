@@ -2,7 +2,7 @@ LOCAL_BIN := $(CURDIR)/.tmp/bin
 STATICCHECK := $(LOCAL_BIN)/staticcheck
 GOLANGCI_LINT := $(LOCAL_BIN)/golangci-lint
 
-.PHONY: build test verify fmt-check fmt vet staticcheck lint generate-check tools clean-tools
+.PHONY: build test test-state verify fmt-check fmt vet staticcheck lint generate-check tools clean-tools
 
 # Local verification tools live under .tmp/bin so make verify works on fresh clones
 # without relying on globally installed binaries.
@@ -14,6 +14,10 @@ build:
 test:
 	@echo ">>> test"
 	CGO_ENABLED=0 go test ./...
+
+test-state:
+	@echo ">>> test-state"
+	CGO_ENABLED=0 go test -count=1 ./internal/state/...
 
 verify: fmt-check vet staticcheck lint generate-check build test
 

@@ -54,6 +54,7 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open state sqlite database: %w", err)
 	}
+	db.SetMaxOpenConns(1)
 
 	ok := false
 	defer func() {
@@ -94,11 +95,11 @@ func LatestVersion() int64 {
 }
 
 func configureSQLite(ctx context.Context, db *sql.DB) error {
-	if _, err := db.ExecContext(ctx, `PRAGMA journal_mode=WAL;`); err != nil {
-		return fmt.Errorf("enable sqlite WAL mode: %w", err)
-	}
 	if _, err := db.ExecContext(ctx, fmt.Sprintf(`PRAGMA busy_timeout=%d;`, busyTimeoutMS)); err != nil {
 		return fmt.Errorf("set sqlite busy timeout: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, `PRAGMA journal_mode=WAL;`); err != nil {
+		return fmt.Errorf("enable sqlite WAL mode: %w", err)
 	}
 	if _, err := db.ExecContext(ctx, `PRAGMA foreign_keys=ON;`); err != nil {
 		return fmt.Errorf("enable sqlite foreign keys: %w", err)
