@@ -2,7 +2,7 @@
   "dagId": "d70-release-acceptance",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d70-release-acceptance",
-  "updatedAt": null,
+  "updatedAt": "2026-07-11T02:25:00+07:00",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -17,14 +17,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "6c7b4b74565f61579de5f7f3fa89e66323478392",
+      "artifactPointer": "internal/release/, cmd/release-check/, .github/workflows/release.yml, release/baseline-sizes.json",
+      "reviewVerdict": "pass (inline frontier)",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "make release-check",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t02-supply-docs",
@@ -61,7 +61,20 @@
       "acceptanceResult": null
     }
   ],
-  "assumptions": [],
+  "assumptions": [
+    {
+      "context": "t01-release: tag/manifest/binary version consistency and provenance/attestation",
+      "decision": "VERSION derives from internal/plugin/manifest.json version field. git-tag==manifest check only enforced when HEAD carries an exact-match tag (release CI); untagged dev/integration branches skip only that sub-check. Provenance/attestation implemented as real, pinned-action GitHub Actions release workflow config (.github/workflows/release.yml) validated for well-formed YAML + pinned refs by release-check; actual attestation execution requires GH OIDC and cannot run locally, so it is not executed by make release-check.",
+      "rationale": "No release tag exists yet on this integration branch; hard-failing on absent tag would make release-check unusable pre-release. Attestation is inherently CI-only per GitHub's OIDC model.",
+      "reversible": true
+    },
+    {
+      "context": "t01-release: pre-existing errcheck violations surfaced by golangci-lint across internal/config, internal/state, internal/herdr, internal/platform, internal/recovery, internal/runner",
+      "decision": "Fixed mechanically (defer f.Close() -> defer func(){ _ = f.Close() }()) with zero behavior change, in scope of t01 since make verify is a mandatory DAG-level gate.",
+      "rationale": "make verify is a prerequisite for t03's checkCommand; these violations pre-date d70 and blocked the gate for unrelated reasons (golangci-lint installed via go install ...@latest drifted to a stricter errcheck default since earlier DAGs ran). Never weaken checks: fixed properly instead of disabling errcheck.",
+      "reversible": true
+    }
+  ],
   "escalations": [],
   "knowledgeDelta": []
 }
