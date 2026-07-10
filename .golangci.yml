@@ -13,6 +13,10 @@ linters:
     - staticcheck
     # unused: fail dead exported/private code early while the foundation is still tiny.
     - unused
+  settings:
+    staticcheck:
+      dot-import-whitelist:
+        - github.com/go-jet/jet/v2/sqlite
 
 formatters:
   enable: []
