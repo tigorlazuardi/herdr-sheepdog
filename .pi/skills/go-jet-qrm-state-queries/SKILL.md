@@ -161,6 +161,44 @@ QRM alias rule:
 - Custom expressions must use `.AS(...)` with an alias matching the destination field/tag.
 - Raw expressions loaded by QRM still need correct aliases; no alias means no reliable mapping.
 
+## Dynamic IN / NOT_IN lists
+
+Follow Go-Jet FAQ: <https://github.com/go-jet/jet/wiki/FAQ#how-to-use-innot_in-with-dynamic-list-of-values>.
+
+For dynamic `IN`/`NOT_IN`, build a `[]Expression`; do not pass raw Go slices directly.
+
+```go
+ids := []string{"target-1", "target-2"}
+exprs := make([]Expression, 0, len(ids))
+for _, id := range ids {
+    exprs = append(exprs, String(id))
+}
+
+stmt := SELECT(
+    table.FailureEpisode.AllColumns,
+).FROM(
+    table.FailureEpisode,
+).WHERE(
+    table.FailureEpisode.TargetID.IN(exprs...),
+)
+```
+
+For integer IDs/counters, append `Int(...)` / `Int64(...)` into the same `[]Expression` pattern.
+
+For composite key membership, use `ROW`:
+
+```go
+condition := ROW(table.FailureEpisode.TargetID, table.FailureEpisode.State).IN(
+    ROW(String("target-1"), String(EpisodeStateDue)),
+    ROW(String("target-2"), String(EpisodeStateWaiting)),
+)
+```
+
+Rules:
+- Empty dynamic list must be handled before building the `IN` predicate; pick explicit semantics (`Bool(false)` for match-none, `Bool(true)` for no filter) and document it in code when non-obvious.
+- `[]Expression` is required by current Jet v2; typed slices like `[]StringExpression` or `[]string` will not compile.
+- Do not use raw SQL just to express dynamic `IN`/`NOT_IN`.
+
 ## Custom functions and unsupported operators
 
 Follow Go-Jet FAQ: <https://github.com/go-jet/jet/wiki/FAQ#how-to-use-customor-currently-unsupported-functions-and-operators>.
