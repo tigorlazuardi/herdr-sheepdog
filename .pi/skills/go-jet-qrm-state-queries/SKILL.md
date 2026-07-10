@@ -299,6 +299,26 @@ func init() {
 
 `StrictScan` catches selected columns that do not map to destination fields. Do not enable `StrictFieldMapping` blindly; partial projections are valid for small custom row structs.
 
+## Dot import + staticcheck/lint
+
+Go-Jet uses a dot import `. "github.com/go-jet/jet/v2/sqlite"`. This trips ST1001 ("should not use dot imports") in both `make staticcheck` and `make lint`. Do NOT remove the dot import; whitelist the one jet package. This repo already has it configured:
+
+- `staticcheck.conf` (snake_case key):
+  ```
+  checks = ["inherit"]
+  dot_import_whitelist = ["github.com/go-jet/jet/v2/sqlite"]
+  ```
+- `.golangci.yml` v2 (kebab-case key — different from staticcheck.conf):
+  ```yaml
+  linters:
+    settings:
+      staticcheck:
+        dot-import-whitelist:
+          - github.com/go-jet/jet/v2/sqlite
+  ```
+
+Gotcha: standalone staticcheck uses `dot_import_whitelist`; golangci-lint v2 uses `dot-import-whitelist`. Both gates run, so both must be set. Whitelist only the jet sqlite package; never blanket-disable ST1001.
+
 ## Verification
 
 After refactoring state queries, run:
