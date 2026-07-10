@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/tigorlazuardi/herdr-sheepdog/internal/config"
 	"github.com/tigorlazuardi/herdr-sheepdog/internal/herdr"
+	"github.com/tigorlazuardi/herdr-sheepdog/internal/observability"
 	"github.com/tigorlazuardi/herdr-sheepdog/internal/version"
 )
 
@@ -26,10 +28,14 @@ type Options struct {
 	Stderr io.Writer
 	Stdin  io.Reader
 	Now    func() time.Time
+	Logger *slog.Logger
 }
 
 func Run(ctx context.Context, args []string, opts Options) int {
 	cmd := New(opts)
+	if len(args) == 1 {
+		args = append(args, "version")
+	}
 	jsonMode := wantsJSON(args)
 	if err := cmd.Run(ctx, args); err != nil {
 		_ = writeError(cmd.ErrWriter, err, jsonMode)
@@ -55,6 +61,7 @@ func New(opts Options) *cli.Command {
 	if now == nil {
 		now = time.Now
 	}
+	logger := opts.Logger
 
 	cmd := &cli.Command{
 		Name:                   "sheepdog",
@@ -69,6 +76,7 @@ func New(opts Options) *cli.Command {
 			&cli.BoolFlag{Name: "json", Usage: "write command output or errors as versioned JSON when supported"},
 			&cli.StringFlag{Name: "config", Usage: "path to config TOML file"},
 			&cli.StringFlag{Name: "herdr-socket", Usage: "path to Herdr Unix socket"},
+			&cli.StringFlag{Name: "log-format", Usage: "log format: json or text", Value: string(observability.FormatJSON)},
 		},
 		ExitErrHandler: func(context.Context, *cli.Command, error) {},
 	}
@@ -76,7 +84,7 @@ func New(opts Options) *cli.Command {
 		versionCommand(stdout),
 		configCommand(stdout),
 		statusCommand(stdout),
-		checkNowCommand(stdout),
+		checkNowCommand(stdout, logger),
 		resumeAtCommand(stdout, now),
 		resumeAfterCommand(stdout, now),
 		acknowledgeCommand(stdout),
@@ -128,25 +136,30 @@ func configCommand(w io.Writer) *cli.Command {
 
 func statusCommand(w io.Writer) *cli.Command {
 	return &cli.Command{Name: "status", Usage: "show local recovery status", Action: func(_ context.Context, c *cli.Command) error {
+		status := CurrentStatusShell()
 		if c.Bool("json") {
-			_, err := fmt.Fprintf(w, "{\"schema_version\":1,\"version\":%q,\"active_episodes\":0,\"needs_attention\":0}\n", version.Version)
-			return err
+			return WriteStatusJSON(w, status)
 		}
-		_, err := fmt.Fprintln(w, "No active Failure Episodes.")
-		return err
+		return WriteStatusHuman(w, status)
 	}}
 }
 
-func checkNowCommand(w io.Writer) *cli.Command {
+func checkNowCommand(w io.Writer, logger *slog.Logger) *cli.Command {
 	return &cli.Command{Name: "check-now", Usage: "run one Reconcile Run now", Action: func(ctx context.Context, c *cli.Command) error {
+		operationID := "check-now"
+		logger := loggerForCommand(c, logger)
+		logger.LogAttrs(ctx, slog.LevelInfo, "check-now requested", append(observability.Attrs(observability.Correlation{OperationID: operationID, RunnerKind: "reconcile"}), slog.String("auth_context", "local-user"))...)
 		client, err := herdrClient(c)
 		if err != nil {
+			observability.LogRecoverableTransportFailure(ctx, logger, "herdr socket unavailable", observability.Correlation{OperationID: operationID, RunnerKind: "reconcile", FailureKind: "transport", Outcome: "failed"})
 			return err
 		}
 		var snapshot herdr.SessionSnapshot
 		if err := client.Call(ctx, herdr.MethodSessionSnapshot, herdr.NewSessionSnapshotParams(nil), &snapshot); err != nil {
+			observability.LogRecoverableTransportFailure(ctx, logger, "herdr snapshot failed", observability.Correlation{OperationID: operationID, RunnerKind: "reconcile", FailureKind: "transport", Outcome: "failed"})
 			return wrapConnection(err)
 		}
+		observability.LogTransition(ctx, logger, "check-now completed", observability.Correlation{OperationID: operationID, RunnerKind: "reconcile", State: "checked", Outcome: "success"})
 		_, err = fmt.Fprintf(w, "checked %d session(s)\n", len(snapshot.Sessions))
 		return err
 	}}
@@ -211,6 +224,17 @@ func stubSubcommands(parent string, names []string) []*cli.Command {
 		}})
 	}
 	return commands
+}
+
+func loggerForCommand(c *cli.Command, fallback *slog.Logger) *slog.Logger {
+	if fallback != nil {
+		return fallback
+	}
+	format := observability.Format(c.String("log-format"))
+	if format != observability.FormatText {
+		format = observability.FormatJSON
+	}
+	return observability.NewLogger(c.ErrWriter, format, slog.LevelInfo)
 }
 
 func loadConfig(c *cli.Command) (config.Config, error) {
