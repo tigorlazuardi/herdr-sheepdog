@@ -2,7 +2,7 @@
   "dagId": "d40-adapters-capture",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d40-adapters-capture",
-  "updatedAt": "2026-07-10T06:07:41Z",
+  "updatedAt": "2026-07-10T06:12:56Z",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -34,14 +34,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "2bfb0c3f9c4c25b98cc6a77068e1b9b5d0efda66",
+      "artifactPointer": "internal/inject/{inject.go,inject_test.go}; internal/herdr/protocol.go (+pane.send_keys); internal/adapter/adapter.go (+Lookup)",
+      "reviewVerdict": "pass",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "go test ./internal/inject/...",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t03-capture",
@@ -66,6 +66,18 @@
       "context": "preflight",
       "decision": "integration head 7601810 confirmed ancestor of DAG branch HEAD; branch/worktree/L2/contract verified clean before dispatch",
       "rationale": "contract preflight requirement",
+      "reversible": true
+    },
+    {
+      "context": "t02-injection RPC surface",
+      "decision": "added typed herdr.MethodPaneSendKeys + KeyEvent/KeyEventKind safety enum + PaneSendKeysParams to internal/herdr since no pane input RPC existed yet; minimal additive change, fail-closed on unknown kind, rejects embedded newline in text events at the wire-validation layer",
+      "rationale": "SPEC requires real key events not embedded newline submission (story 62); no existing RPC method covered this, and inject package needs a typed wire contract",
+      "reversible": true
+    },
+    {
+      "context": "t02-injection adapter registry",
+      "decision": "added adapter.Lookup(name) as the single Supported-Agent allowlist reused by inject.Injector.Resume to refuse Observe-Only agents before any Sender.Call",
+      "rationale": "avoids a second parallel allowlist diverging from internal/adapter classification package",
       "reversible": true
     }
   ],
