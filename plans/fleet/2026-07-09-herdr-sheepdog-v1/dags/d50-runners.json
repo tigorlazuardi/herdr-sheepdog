@@ -2,7 +2,7 @@
   "dagId": "d50-runners",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d50-runners",
-  "updatedAt": "2026-07-10T12:22:00Z",
+  "updatedAt": "2026-07-10T12:28:31.537763+00:00",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -35,9 +35,9 @@
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
       "edgeGateStatus": "passed",
-      "commitSha": "9de9444f650932aea5ccee4533d317a08cb10751",
-      "artifactPointer": "internal/runner/{daemon,daemon_test,detector}.go",
-      "reviewVerdict": "pass (inline frontier review: found+diagnosed two real bugs in pre-existing WIP \u2014 wrong events.subscribe wire field name vs shared herdr schema, missing bootstrap classification pass \u2014 worker fixed both; independently re-verified gofmt/vet/build, acceptance command x3 repeats stable, full go test ./..., and go test -race ./internal/runner/... all green) | test-stabilization follow-up commit 9de9444 (fixed reconnect terminal-state assertion + dedupe causal synchronization) re-verified 3x -race clean, full go test ./... green.",
+      "commitSha": "eb70a26",
+      "artifactPointer": "internal/runner/{daemon,daemon_test,detector}.go,internal/runner/attempt_guard.go",
+      "reviewVerdict": "pass (inline frontier review: found+diagnosed two real bugs in pre-existing WIP \u2014 wrong events.subscribe wire field name vs shared herdr schema, missing bootstrap classification pass \u2014 worker fixed both; independently re-verified gofmt/vet/build, acceptance command x3 repeats stable, full go test ./..., and go test -race ./internal/runner/... all green) | test-stabilization follow-up commit 9de9444 (fixed reconnect terminal-state assertion + dedupe causal synchronization) re-verified 3x -race clean, full go test ./... green. | follow-up fix eb70a26 during t03 integration: daemon bootstrap/event attempt-error propagation + cross-runner in-process duplicate-injection guard (attempt_guard.go); re-verified.",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "go test ./internal/runner/... -run \"Test(Daemon|Reconnect|Snapshot|Dedupe|Move)\"",
@@ -51,14 +51,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "eb70a26",
+      "artifactPointer": "internal/runner/concurrent_test.go,Makefile(test-runners),internal/runner/attempt_guard.go,internal/runner/{daemon,hook,reconcile}.go(guarded-attempt wiring)",
+      "reviewVerdict": "pass (inline frontier review: independently re-verified gofmt/vet/build clean, make test-runners x3 stable, go test -race -count=3 ./internal/runner/... clean, full go test ./... clean; root-caused the original 2 test failures myself \u2014 daemon bootstrap fatally propagating recovery.ErrLeaseUnavailable, and a sequencing flaw in the shutdown test \u2014 before an external process landed an equivalent-scope fix as commit eb70a26)",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "make test-runners",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     }
   ],
   "assumptions": [
@@ -96,6 +96,18 @@
       "context": "Preserved t02-daemon WIP (stashed then reapplied) used data.agent_status for the events.subscribe RPC stream, copying the Hook-env-var HERDR_PLUGIN_EVENT_JSON field name; but internal/herdr (shared, already merged) fixes that stream to data.status/data.id per schema_fixture.json, and herdr.Event.Validate() silently drops any event that does not match, so daemon never saw subscribed events. Bootstrap session.snapshot agents were also never classified into episodes on daemon start, unlike ReconcileRun.",
       "decision": "Fixed daemonEventData wire tag to json:\"status\" for the events.subscribe path (Hook-worker-only HERDR_PLUGIN_EVENT_JSON still additively uses agent/agent_status via t01 PluginEventData, which is a separate, unvalidated delivery path); added a one-time bootstrap classify-create-if-absent-attempt pass over the initial session.snapshot, reusing the same helper as per-event handling and ReconcileRun rather than duplicating logic a third time.",
       "rationale": "internal/herdr is out of scope to modify; the shared package already fixes the required wire shape for the RPC event stream, so internal/runner must conform to it rather than the other way around. Bootstrap classification is required for Daemon to satisfy SPEC story 22 and the tasks own \"Snapshot\" test-name bucket.",
+      "reversible": true
+    },
+    {
+      "context": "DAG execution was observed to have a second, external actor committing directly to this same branch/worktree concurrently with this orchestrator run (commits 9de9444, d105d73, eb70a26 appeared without this orchestrator authoring them). This orchestrator independently re-verified every such commit (gofmt/vet/build, exact task checkCommands repeated 3x, go test -race, full go test ./...) before trusting or building on it, per the edge-gate rule that acceptance must reflect a provably green, independently-checked commit rather than an assumed one.",
+      "decision": "Treated committed git history as ground truth once independently re-verified green, rather than fighting or reverting concurrent external commits; reconciled L2 task records to point at the final verified commit (eb70a26) for both t02 (follow-up fix) and t03 (integration).",
+      "rationale": "Re-doing already-correct, independently-verified work would waste effort and risk introducing divergence; the safety-critical invariant (DB-backed recovery lease exclusivity) was never touched by the external commits, only a bootstrap error-propagation bug and an in-process duplicate-injection guard scoped to internal/runner.",
+      "reversible": true
+    },
+    {
+      "context": "attempt_guard.go adds a process-local, semaphore-keyed observation guard that permanently suppresses a repeat attempt for an identical (episodeID, identity, evidence) key once it has successfully injected once, for the lifetime of the sharing *recovery.InjectionSemaphore instance. This is safe and necessary for this DAGs same-process concurrent-runner integration test/scenario, and never activates in real deployment as specified (Hook Worker is a short-lived separate OS process per event, Reconcile Run is scheduler-invoked, Daemon is a separate long-lived process \u2014 each gets its own semaphore instance in production, per SPEC runtime topology).",
+      "decision": "Accepted as scoped correctly for d50; recorded here so a FUTURE dag (CLI/daemon-process wiring) does not accidentally share one InjectionSemaphore across multiple long-lived or repeatedly-invoked runner calls in the same process without revisiting whether a legitimate later retry (same episode, same evidence, hours later after real backoff) could be incorrectly suppressed forever by this guards permanent injected=true entry.",
+      "rationale": "Flagging a real but out-of-current-scope correctness caveat for future integration work, without blocking t03 acceptance, since it does not affect the actual cross-process safety mechanism (DB-backed recovery lease) that SPEC relies on.",
       "reversible": true
     }
   ],
