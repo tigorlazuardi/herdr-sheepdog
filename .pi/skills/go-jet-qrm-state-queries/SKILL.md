@@ -156,6 +156,37 @@ if includeTiming {
 }
 ```
 
+## Dynamic projection lists
+
+Follow Go-Jet FAQ: <https://github.com/go-jet/jet/wiki/FAQ#how-to-construct-dynamic-projection-list>.
+
+Build a `ProjectionList` from an allowlist of generated columns/expressions. Do not pass unchecked user strings into SQL.
+
+```go
+projection := ProjectionList{}
+for _, name := range requestedColumns {
+    switch name {
+    case table.FailureEpisode.ID.Name():
+        projection = append(projection, table.FailureEpisode.ID)
+    case table.FailureEpisode.State.Name():
+        projection = append(projection, table.FailureEpisode.State)
+    case table.FailureEpisode.DueAt.Name():
+        projection = append(projection, table.FailureEpisode.DueAt)
+    }
+}
+if len(projection) == 0 {
+    projection = table.FailureEpisode.AllColumns
+}
+
+stmt := SELECT(projection).FROM(table.FailureEpisode)
+```
+
+Rules:
+- Prefer static projections (`AllColumns` or explicit columns) unless caller truly needs dynamic output.
+- Dynamic projection must be allowlist-only; unknown column names are ignored or rejected before statement build.
+- QRM destination must match every possible projection. If projection varies, use a custom destination with pointer fields or split into static queries.
+- Never use raw SQL to splice column names.
+
 QRM alias rule:
 - Generated columns already alias as `table.column` and map to generated model fields.
 - Custom expressions must use `.AS(...)` with an alias matching the destination field/tag.
