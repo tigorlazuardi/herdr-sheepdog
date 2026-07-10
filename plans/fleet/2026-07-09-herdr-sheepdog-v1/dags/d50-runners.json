@@ -2,7 +2,7 @@
   "dagId": "d50-runners",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d50-runners",
-  "updatedAt": "2026-07-10T12:33:00Z",
+  "updatedAt": "2026-07-10T16:33:43Z",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -51,14 +51,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "blocked",
-      "commitSha": "eb70a26",
-      "artifactPointer": "internal/runner/concurrent_test.go,Makefile(test-runners),internal/runner/attempt_guard.go,internal/runner/{daemon,hook,reconcile}.go(guarded-attempt wiring)",
-      "reviewVerdict": "RETRACTED: prior inline-review pass verdict on commit eb70a26 is retracted. eb70a26 contains a confirmed critical regression (attempt_guard.go permanent injected-forever latch silently disables legitimate future retry cycles per SPEC retry_policy). Fix dispatch blocked by codex-frontier-worker quota exhaustion (429, reset ~3h40m from 2026-07-10T12:31Z). Task remains open pending fix + re-verification.",
+      "edgeGateStatus": "passed",
+      "commitSha": "806c3f0",
+      "artifactPointer": "internal/runner/concurrent_test.go, Makefile (test-runners), internal/runner/attempt_guard.go, internal/runner/{classify,daemon,hook}.go, internal/herdr/client_test.go",
+      "reviewVerdict": "pass (inline frontier review: prior eb70a26 verdict retracted after permanent-latch regression; fixed in 806c3f0 by scoping attempt-guard key to current attempts count, preserving same-cycle collapse while allowing later due-cycle retries; independently re-verified make test-runners x3, focused runner checks, go vet, go build, go test ./..., and go test -race ./internal/runner/... all green)",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "make test-runners",
-      "acceptanceResult": "regression_found"
+      "acceptanceResult": "pass"
     }
   ],
   "assumptions": [
@@ -114,6 +114,12 @@
       "context": "Worker commit eb70a26 (fix(runner): suppress duplicate concurrent injections, t03-concurrent) added internal/runner/attempt_guard.go with a process-global in-memory guard keyed on episode identity that latched injected=true PERMANENTLY (never evicted on success), which orchestrator inline-frontier review caught via a probe test: it silently blocked all legitimate future retry cycles for an episode after its first-ever injection in a long-lived process (contradicts SPEC configurable retry_policy.max_attempts/backoff_sequence, a core product feature).",
       "decision": "Rejected eb70a26 as-is; dispatched a fix requiring the guard key to be scoped to the episode's current attempt-cycle/generation (e.g. attempts count read from DB) rather than a permanent injected-forever latch, so concurrent same-cycle observers still collapse to one injection but legitimate later due-cycles get their own real attempt. Required a new regression test proving the fix (two full attempt cycles through the same semaphore instance must produce two injections, not one).",
       "rationale": "Silently disabling the retry-policy feature after first injection is a severe correctness/safety regression, not an acceptable tradeoff for closing the concurrent double-injection race; the fix must distinguish same-cycle concurrency from cross-cycle legitimate retries.",
+      "reversible": true
+    },
+    {
+      "context": "Worker commit 806c3f0 fixed the t03 attempt-guard permanent-latch regression by keying the in-process observation guard to the episode's current attempts count at decision time, while review also found a separate non-blocking gap: runner-layer due_at is still only computed at episode creation and not recomputed with real attempts count on later confirmation-timeout return-to-due cycles.",
+      "decision": "Accept 806c3f0 for d50 because it restores the required t03 property (same-cycle concurrent observers collapse to one injection, later legitimate due cycles can inject again on the same semaphore) with no schema changes and green verification. Record the due_at/backoff recomputation gap as deferred follow-up for a later DAG rather than blocking d50.",
+      "rationale": "The contracted t03 fix is the attempt-guard regression, which is now proven by TestAttemptGuardAllowsNextDueCycleOnSameSemaphore and full gate verification. The backoff-spacing gap is real but orthogonal to the duplicate-injection bug and does not invalidate the green d50 acceptance checks.",
       "reversible": true
     }
   ],
