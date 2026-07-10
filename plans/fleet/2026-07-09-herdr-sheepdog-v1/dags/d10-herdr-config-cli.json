@@ -2,7 +2,7 @@
   "dagId": "d10-herdr-config-cli",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d10-herdr-config-cli",
-  "updatedAt": "2026-07-09T23:25:32+07:00",
+  "updatedAt": "2026-07-10T12:30:49+07:00",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -34,14 +34,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "medium",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "5686de4d201d9d55293fd1efe6ab1e4cfb434c8a",
+      "artifactPointer": "5686de4d201d9d55293fd1efe6ab1e4cfb434c8a — internal/config/{config.go,config_test.go}, internal/command/{command.go,command_test.go,errors.go}, cmd/sheepdog/main.go, go.mod, go.sum",
+      "reviewVerdict": "pass",
       "needsDb": false,
       "needsBrowser": false,
       "checkCommand": "go test ./internal/config/... ./internal/command/...",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t03-observability",
@@ -66,6 +66,30 @@
       "context": "t01-protocol: no live herdr api schema command available (installed herdr 0.7.1 has no `api schema` subcommand)",
       "decision": "hand-authored JSON schema fixture at internal/herdr/testdata/schema_fixture.json from SPEC.mdx; live-schema diff test skips gracefully via exec.LookPath/herdr api schema when unavailable, never fails build",
       "rationale": "SPEC testing decisions explicitly treat real Herdr integration as optional/release-time, not mandatory CI gate; fixture keeps struct/wire shape pinned and testable without live binary support",
+      "reversible": true
+    },
+    {
+      "context": "t02-config-cli: SPEC did not name exact Herdr daemon socket env var",
+      "decision": "used HERDR_SOCKET env var name",
+      "rationale": "consistent naming convention with existing HERDR_PLUGIN_CONFIG_DIR; documented, reversible if SPEC clarifies otherwise",
+      "reversible": true
+    },
+    {
+      "context": "t02-config-cli: scheduler/daemon/recovery-state-dependent CLI subcommands have no backing subsystem yet (later DAGs)",
+      "decision": "present them in public command tree per SPEC but fail closed with typed KindNotReady/ErrNotReady until backing DAGs land",
+      "rationale": "keeps CLI contract/help surface stable now while never claiming false success on unimplemented state; fail-closed per DAG guardrail",
+      "reversible": true
+    },
+    {
+      "context": "t02-config-cli: conservative default retry policy needed since SPEC gives an intended progression, not hard defaults",
+      "decision": "defaults: backoff 1m,2m,5m,10m; max_attempts=4; max_wait=1h; safety_margin=30s; confirmation_window=2m",
+      "rationale": "matches SPEC intended progression language directly; all bounded by Validate() fail-closed checks (positive durations, spacing cap, total<=max_wait)",
+      "reversible": true
+    },
+    {
+      "context": "t02-config-cli: TestLoadUnknownKeyFailsClosed assertion wording",
+      "decision": "assert errors.Is(err, ErrInvalidConfig) plus substring match on actual go-toml/v2 strict-mode wording (\"strict mode: fields in the document are missing in the target struct\") instead of a hand-picked \"unknown\" substring",
+      "rationale": "strict-mode fail-closed detection itself was verified working; only the test wording was wrong, not the behavior",
       "reversible": true
     }
   ],
