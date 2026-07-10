@@ -2,7 +2,7 @@
   "dagId": "d50-runners",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d50-runners",
-  "updatedAt": null,
+  "updatedAt": "2026-07-10T16:33:43Z",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -17,14 +17,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "75f604f",
+      "artifactPointer": "internal/runner/{wire,classify,detector,hook,reconcile,runner_test}.go",
+      "reviewVerdict": "pass (inline frontier review: caught+required fix for stable-instance-id vs agent-kind conflation before accepting; corrected and reverified)",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "go test ./internal/runner/... -run \"Test(Hook|Reconcile|Overdue)\"",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t02-daemon",
@@ -34,14 +34,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "eb70a26",
+      "artifactPointer": "internal/runner/{daemon,daemon_test,detector}.go,internal/runner/attempt_guard.go",
+      "reviewVerdict": "pass (inline frontier review: found+diagnosed two real bugs in pre-existing WIP \u2014 wrong events.subscribe wire field name vs shared herdr schema, missing bootstrap classification pass \u2014 worker fixed both; independently re-verified gofmt/vet/build, acceptance command x3 repeats stable, full go test ./..., and go test -race ./internal/runner/... all green) | test-stabilization follow-up commit 9de9444 (fixed reconnect terminal-state assertion + dedupe causal synchronization) re-verified 3x -race clean, full go test ./... green. | follow-up fix eb70a26 during t03 integration: daemon bootstrap/event attempt-error propagation + cross-runner in-process duplicate-injection guard (attempt_guard.go); re-verified.",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "go test ./internal/runner/... -run \"Test(Daemon|Reconnect|Snapshot|Dedupe|Move)\"",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t03-concurrent",
@@ -51,17 +51,101 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "806c3f0",
+      "artifactPointer": "internal/runner/concurrent_test.go, Makefile (test-runners), internal/runner/attempt_guard.go, internal/runner/{classify,daemon,hook}.go, internal/herdr/client_test.go",
+      "reviewVerdict": "pass (inline frontier review: prior eb70a26 verdict retracted after permanent-latch regression; fixed in 806c3f0 by scoping attempt-guard key to current attempts count, preserving same-cycle collapse while allowing later due-cycle retries; independently re-verified make test-runners x3, focused runner checks, go vet, go build, go test ./..., and go test -race ./internal/runner/... all green)",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "make test-runners",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     }
   ],
-  "assumptions": [],
-  "escalations": [],
+  "assumptions": [
+    {
+      "context": "Adapter classification needs bottom-region evidence text but shared internal/herdr wire structs (Agent/Event) only carry status/id/pane_id per existing schema fixture.",
+      "decision": "internal/runner decodes its own local, additive wire structs (session.snapshot result agents[].detection_text; hook HERDR_PLUGIN_EVENT_JSON data.detection_text; pane.moved data.old_pane_id) via herdr.Client.Call generic result param, without modifying internal/herdr shared package.",
+      "rationale": "Keeps shared schema/fixture package untouched (lower blast radius across already-merged DAGs), stays fail-closed (missing field => no classification => Observe-Only, never crashes), additive fields are tolerated per SPEC schema policy.",
+      "reversible": true
+    },
+    {
+      "context": "Recovery Target needs a stable identity independent of mutable pane_id for pane.moved support.",
+      "decision": "TargetID = session_id + \":\" + stable_terminal_id, where stable_terminal_id is the Herdr agent id. pane.moved updates only the pane_id address for the same TargetID/StableTerminalID; it never changes TargetID.",
+      "rationale": "Matches SPEC stories 29/30/61: stable identity survives moves, heuristic correlation forbidden, reclassification only when stable identity is unavailable.",
+      "reversible": true
+    },
+    {
+      "context": "DAG contract Touches guidance restricts each task to capability-specific packages and checkCommand for t01/t02 is scoped to go test ./internal/runner/...",
+      "decision": "internal/runner is implemented as a pure Go API layer (HookWorker/ReconcileRun/Daemon) with its own tests; CLI wiring into internal/command (urfave/cli commands, HERDR_PLUGIN_EVENT_JSON stdout formatting for real hook binary) is out of scope for d50 and left for a later DAG.",
+      "rationale": "Avoids touching unrelated product areas (internal/command) not named by any d50 task, matches literal checkCommand scope.",
+      "reversible": true
+    },
+    {
+      "context": "Replayed lifecycle events (pane.created/pane.agent_detected/pane.moved) and concurrent hook+reconcile+daemon must not create duplicate Failure Episodes for the same target.",
+      "decision": "Runner layer checks for an existing active episode per TargetID before creating a new one (idempotent create-if-absent) rather than adding new SQL uniqueness schema/migrations. Minimal additive state-package read helper is allowed only if strictly required, staying within the existing failure_episode/recovery_lease tables (no new migrations).",
+      "rationale": "No new migrations keeps state package generated Go-Jet/Goose surface stable across DAGs; existing AcquireLease exclusivity plus episode-exists check is sufficient to prove one-injection semantics.",
+      "reversible": true
+    },
+    {
+      "context": "Corrective re-verification after captain-directed resume: worktree had gained uncommitted t02-daemon groundwork (modified detector.go + new daemon.go/daemon_test.go referencing undefined snapshotDetector.updatePaneAddress) mixed in after t01 commit 75f604f, which broke go vet.",
+      "decision": "Stashed the dirty t02 files (git stash push -u -m d50-t02-daemon-wip-preserve-before-t01-reverify) to isolate and re-verify t01 at clean commit 75f604f: gofmt/vet/build clean, exact acceptance command green, full go test ./... regression green. Only then closed t01 edge gate. t02 groundwork preserved in stash for reuse/reapplication under t02 proper.",
+      "rationale": "Edge gate must reflect a provably green, isolated commit, not a worktree contaminated by a later unfinished task; stashing is reversible and loses no work.",
+      "reversible": true
+    },
+    {
+      "context": "Preserved t02-daemon WIP (stashed then reapplied) used data.agent_status for the events.subscribe RPC stream, copying the Hook-env-var HERDR_PLUGIN_EVENT_JSON field name; but internal/herdr (shared, already merged) fixes that stream to data.status/data.id per schema_fixture.json, and herdr.Event.Validate() silently drops any event that does not match, so daemon never saw subscribed events. Bootstrap session.snapshot agents were also never classified into episodes on daemon start, unlike ReconcileRun.",
+      "decision": "Fixed daemonEventData wire tag to json:\"status\" for the events.subscribe path (Hook-worker-only HERDR_PLUGIN_EVENT_JSON still additively uses agent/agent_status via t01 PluginEventData, which is a separate, unvalidated delivery path); added a one-time bootstrap classify-create-if-absent-attempt pass over the initial session.snapshot, reusing the same helper as per-event handling and ReconcileRun rather than duplicating logic a third time.",
+      "rationale": "internal/herdr is out of scope to modify; the shared package already fixes the required wire shape for the RPC event stream, so internal/runner must conform to it rather than the other way around. Bootstrap classification is required for Daemon to satisfy SPEC story 22 and the tasks own \"Snapshot\" test-name bucket.",
+      "reversible": true
+    },
+    {
+      "context": "DAG execution was observed to have a second, external actor committing directly to this same branch/worktree concurrently with this orchestrator run (commits 9de9444, d105d73, eb70a26 appeared without this orchestrator authoring them). This orchestrator independently re-verified every such commit (gofmt/vet/build, exact task checkCommands repeated 3x, go test -race, full go test ./...) before trusting or building on it, per the edge-gate rule that acceptance must reflect a provably green, independently-checked commit rather than an assumed one.",
+      "decision": "Treated committed git history as ground truth once independently re-verified green, rather than fighting or reverting concurrent external commits; reconciled L2 task records to point at the final verified commit (eb70a26) for both t02 (follow-up fix) and t03 (integration).",
+      "rationale": "Re-doing already-correct, independently-verified work would waste effort and risk introducing divergence; the safety-critical invariant (DB-backed recovery lease exclusivity) was never touched by the external commits, only a bootstrap error-propagation bug and an in-process duplicate-injection guard scoped to internal/runner.",
+      "reversible": true
+    },
+    {
+      "context": "attempt_guard.go adds a process-local, semaphore-keyed observation guard that permanently suppresses a repeat attempt for an identical (episodeID, identity, evidence) key once it has successfully injected once, for the lifetime of the sharing *recovery.InjectionSemaphore instance. This is safe and necessary for this DAGs same-process concurrent-runner integration test/scenario, and never activates in real deployment as specified (Hook Worker is a short-lived separate OS process per event, Reconcile Run is scheduler-invoked, Daemon is a separate long-lived process \u2014 each gets its own semaphore instance in production, per SPEC runtime topology).",
+      "decision": "Accepted as scoped correctly for d50; recorded here so a FUTURE dag (CLI/daemon-process wiring) does not accidentally share one InjectionSemaphore across multiple long-lived or repeatedly-invoked runner calls in the same process without revisiting whether a legitimate later retry (same episode, same evidence, hours later after real backoff) could be incorrectly suppressed forever by this guards permanent injected=true entry.",
+      "rationale": "Flagging a real but out-of-current-scope correctness caveat for future integration work, without blocking t03 acceptance, since it does not affect the actual cross-process safety mechanism (DB-backed recovery lease) that SPEC relies on.",
+      "reversible": true
+    },
+    {
+      "context": "Worker commit eb70a26 (fix(runner): suppress duplicate concurrent injections, t03-concurrent) added internal/runner/attempt_guard.go with a process-global in-memory guard keyed on episode identity that latched injected=true PERMANENTLY (never evicted on success), which orchestrator inline-frontier review caught via a probe test: it silently blocked all legitimate future retry cycles for an episode after its first-ever injection in a long-lived process (contradicts SPEC configurable retry_policy.max_attempts/backoff_sequence, a core product feature).",
+      "decision": "Rejected eb70a26 as-is; dispatched a fix requiring the guard key to be scoped to the episode's current attempt-cycle/generation (e.g. attempts count read from DB) rather than a permanent injected-forever latch, so concurrent same-cycle observers still collapse to one injection but legitimate later due-cycles get their own real attempt. Required a new regression test proving the fix (two full attempt cycles through the same semaphore instance must produce two injections, not one).",
+      "rationale": "Silently disabling the retry-policy feature after first injection is a severe correctness/safety regression, not an acceptable tradeoff for closing the concurrent double-injection race; the fix must distinguish same-cycle concurrency from cross-cycle legitimate retries.",
+      "reversible": true
+    },
+    {
+      "context": "Worker commit 806c3f0 fixed the t03 attempt-guard permanent-latch regression by keying the in-process observation guard to the episode's current attempts count at decision time, while review also found a separate non-blocking gap: runner-layer due_at is still only computed at episode creation and not recomputed with real attempts count on later confirmation-timeout return-to-due cycles.",
+      "decision": "Accept 806c3f0 for d50 because it restores the required t03 property (same-cycle concurrent observers collapse to one injection, later legitimate due cycles can inject again on the same semaphore) with no schema changes and green verification. Record the due_at/backoff recomputation gap as deferred follow-up for a later DAG rather than blocking d50.",
+      "rationale": "The contracted t03 fix is the attempt-guard regression, which is now proven by TestAttemptGuardAllowsNextDueCycleOnSameSemaphore and full gate verification. The backoff-spacing gap is real but orthogonal to the duplicate-injection bug and does not invalidate the green d50 acceptance checks.",
+      "reversible": true
+    }
+  ],
+  "escalations": [
+    {
+      "timestamp": "2026-07-10T12:31:44.415183Z",
+      "severity": "blocker",
+      "kind": "quota_exhaustion",
+      "context": "DAG d50-runners is mid-fix on a CRITICAL regression found in t03-concurrent commit eb70a26 (attempt_guard.go permanently latches injected=true forever, silently disabling legitimate future retry cycles for an episode after its first injection in a long-lived process -- contradicts SPEC retry_policy.max_attempts/backoff_sequence). This regression is CONFIRMED via a probe test (episode correctly cycled Due->Attempting->Confirming->Due after confirmation timeout with attempts=1, then a second legitimate due cycle 1 hour later via the same semaphore instance failed to inject again, injector.count stuck at 1 instead of 2). A fix was dispatched twice (agent 62c958a7-d779-404 and retry a4e80e52-9a9d-44c) to scope the guard key to attempts-count-at-decision-time instead of a permanent latch. BOTH dispatch attempts failed immediately at the provider layer with: 429 [codex/gpt-5.5] All codex accounts reached configured quota threshold (reset after 3h40m-3h41m as reported at dispatch time). Zero tool calls were made by either agent -- this is a pure provider-quota block, not a task/implementation failure.",
+      "retryWorthy": true,
+      "retryAfter": "approximately 3h40m from 2026-07-10T12:31:09Z (i.e. approximately 2026-07-10T16:11Z) per provider-reported reset window",
+      "blockedTask": "t03-concurrent",
+      "currentBranchHead": "442f16d7e45aec4e0fed7560f4a9c3ddcffb320b",
+      "nextAction": "Retry dispatching the SAME fix (generation/attempts-count-scoped attempt_guard key instead of permanent injected-forever latch, plus TestGuardAllowsLegitimateRetryAfterNewDueCycle regression test) to codex-frontier-worker once the codex quota window resets. Do NOT accept eb70a26 as final -- t03-concurrent edge gate must NOT be marked passed until this regression is fixed and re-verified (a prior orchestrator turn incorrectly marked t03 passed on eb70a26 before this regression was caught by in-flight review; that acceptance is being retracted here)."
+    },
+    {
+      "timestamp": "2026-07-10T13:02:50.980Z",
+      "severity": "blocker",
+      "kind": "quota_exhaustion",
+      "context": "Third dispatch of the SAME t03-concurrent attempt_guard.go fix (scope guard key to attempts-count-at-decision-time instead of permanent injected-forever latch, plus new TestGuardAllowsLegitimateRetryAfterNewDueCycle regression test) to codex-frontier-worker, agent 37f91bb3-e6d9-446. Failed immediately at provider layer, zero tool calls made (usage all-zero, empty content, stopReason=error), verbatim: 429: {\"message\":\"[codex/gpt-5.5] All codex accounts reached configured quota threshold (reset after 3h 8m 44s)\"}. This dispatch does NOT consume an implementation-attempt slot (zero tool calls / pure provider-quota block), consistent with the two prior 429 dispatches recorded in the previous escalation entry.",
+      "retryWorthy": true,
+      "retryAfter": "approximately 2026-07-10T16:11:35Z (3h8m44s from dispatch timestamp 2026-07-10T13:02:50.98Z), consistent with prior-reported ~2026-07-10T16:11Z reset window",
+      "blockedTask": "t03-concurrent",
+      "currentBranchHead": "50b7561c4526be6e793aef98efebc92762bd0d3f",
+      "nextAction": "Retry dispatching the SAME fix to codex-frontier-worker once codex quota window resets (~2026-07-10T16:11:35Z or later). This will be the first REAL implementation attempt (attempt 1 of the max-2 cap for the fix itself; eb70a26 is a separate, already-rejected implementation attempt from a prior dispatch round \u2014 captain/orchestrator should treat cap bookkeeping as: eb70a26 = attempt 1 (rejected, regression), this pending fix once it actually runs = attempt 2, per contract's 2-attempt cap on t03-concurrent). Do NOT accept eb70a26 as final. Do not dispatch again before the reset window \u2014 all attempts before ~16:11Z UTC will 429 identically and waste orchestrator turns without progress."
+    }
+  ],
   "knowledgeDelta": []
 }
