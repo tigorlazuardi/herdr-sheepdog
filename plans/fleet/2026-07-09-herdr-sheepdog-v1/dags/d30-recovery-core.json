@@ -2,7 +2,7 @@
   "dagId": "d30-recovery-core",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d30-recovery-core",
-  "updatedAt": null,
+  "updatedAt": "2026-07-10T06:01:12Z",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -61,7 +61,20 @@
       "acceptanceResult": null
     }
   ],
-  "assumptions": [],
+  "assumptions": [
+    {
+      "context": "Package layout for recovery core; no generic service/repository/usecase/utils layers permitted; d40 owns adapters/injection key sequences, d50 owns hook/reconcile/daemon runners.",
+      "decision": "internal/recovery package holds policy.go (retry/timing/needs-attention/override), safety.go (JIT identity/evidence revalidation, lease integration, attempt accounting, confirmation, global injection concurrency=1 semaphore), core.go (Engine: configurable worker pool default 4 clamped 1-8 processing multiple Recovery Targets per sweep, wired to internal/state DB, internal/herdr Client, internal/config policy, testkit clock). Injection and identity/evidence detection are internal/recovery interfaces (Injector, Detector) satisfied by adapters in d40 / runners in d50; t03 uses a test fake Injector and the real herdr.Client against fakeherdr for detection/confirmation RPC (session.snapshot), since no key-injection RPC method exists yet in internal/herdr/protocol.go (that is d40/d50 scope).",
+      "rationale": "Matches SPEC ownership split (adapter owns resume sequence; core owns coordination/safety) and contract explicit scope boundary vs d40-adapters-capture and d50-runners contracts read from plans/fleet/2026-07-09-herdr-sheepdog-v1/dags/. Keeps d30 buildable/testable standalone via fake socket + real temp sqlite without requiring adapter or runner code that does not exist yet.",
+      "reversible": true
+    },
+    {
+      "context": "make test-recovery target does not exist yet in Makefile; t03 checkCommand is exactly `make test-recovery`.",
+      "decision": "Add `test-recovery: CGO_ENABLED=0 go test -count=1 ./internal/recovery/...` to Makefile, following the existing test-state/test-herdr-cli pattern, added by t03 worker as part of its commit.",
+      "rationale": "Consistent with repo Makefile conventions (test-state target) and required for contract checkCommand to resolve.",
+      "reversible": true
+    }
+  ],
   "escalations": [],
   "knowledgeDelta": []
 }
