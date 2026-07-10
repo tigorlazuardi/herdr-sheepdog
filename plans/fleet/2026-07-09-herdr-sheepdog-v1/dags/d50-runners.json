@@ -2,7 +2,7 @@
   "dagId": "d50-runners",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d50-runners",
-  "updatedAt": "2026-07-10T12:05:00Z",
+  "updatedAt": "2026-07-10T12:04:55.714445+00:00",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -18,9 +18,9 @@
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
       "edgeGateStatus": "passed",
-      "commitSha": "e88bde1596b9604707a3eb5724c4c1a74e542b57",
+      "commitSha": "75f604f",
       "artifactPointer": "internal/runner/{wire,classify,detector,hook,reconcile,runner_test}.go",
-      "reviewVerdict": "pass (inline frontier orchestrator review: build/vet/gofmt clean, -race green, real temp-file sqlite via sqlitetest.Open+state.Open, fake Herdr unix-socket, create-if-absent idempotency verified, concurrent hook+reconcile single-injection semaphore race test passes)",
+      "reviewVerdict": "pass (inline frontier review: caught+required fix for stable-instance-id vs agent-kind conflation before accepting; corrected and reverified)",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "go test ./internal/runner/... -run \"Test(Hook|Reconcile|Overdue)\"",
@@ -84,6 +84,12 @@
       "context": "Replayed lifecycle events (pane.created/pane.agent_detected/pane.moved) and concurrent hook+reconcile+daemon must not create duplicate Failure Episodes for the same target.",
       "decision": "Runner layer checks for an existing active episode per TargetID before creating a new one (idempotent create-if-absent) rather than adding new SQL uniqueness schema/migrations. Minimal additive state-package read helper is allowed only if strictly required, staying within the existing failure_episode/recovery_lease tables (no new migrations).",
       "rationale": "No new migrations keeps state package generated Go-Jet/Goose surface stable across DAGs; existing AcquireLease exclusivity plus episode-exists check is sufficient to prove one-injection semantics.",
+      "reversible": true
+    },
+    {
+      "context": "Corrective re-verification after captain-directed resume: worktree had gained uncommitted t02-daemon groundwork (modified detector.go + new daemon.go/daemon_test.go referencing undefined snapshotDetector.updatePaneAddress) mixed in after t01 commit 75f604f, which broke go vet.",
+      "decision": "Stashed the dirty t02 files (git stash push -u -m d50-t02-daemon-wip-preserve-before-t01-reverify) to isolate and re-verify t01 at clean commit 75f604f: gofmt/vet/build clean, exact acceptance command green, full go test ./... regression green. Only then closed t01 edge gate. t02 groundwork preserved in stash for reuse/reapplication under t02 proper.",
+      "rationale": "Edge gate must reflect a provably green, isolated commit, not a worktree contaminated by a later unfinished task; stashing is reversible and loses no work.",
       "reversible": true
     }
   ],
