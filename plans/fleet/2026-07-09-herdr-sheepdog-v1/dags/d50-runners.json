@@ -2,7 +2,7 @@
   "dagId": "d50-runners",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d50-runners",
-  "updatedAt": "2026-07-10T12:35:00Z",
+  "updatedAt": "2026-07-10T12:33:00Z",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -51,14 +51,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "passed",
+      "edgeGateStatus": "blocked",
       "commitSha": "eb70a26",
       "artifactPointer": "internal/runner/concurrent_test.go,Makefile(test-runners),internal/runner/attempt_guard.go,internal/runner/{daemon,hook,reconcile}.go(guarded-attempt wiring)",
-      "reviewVerdict": "pass (inline frontier review: independently re-verified gofmt/vet/build clean, make test-runners x3 stable, go test -race -count=3 ./internal/runner/... clean, full go test ./... clean; root-caused the original 2 test failures myself \u2014 daemon bootstrap fatally propagating recovery.ErrLeaseUnavailable, and a sequencing flaw in the shutdown test \u2014 before an external process landed an equivalent-scope fix as commit eb70a26)",
+      "reviewVerdict": "RETRACTED: prior inline-review pass verdict on commit eb70a26 is retracted. eb70a26 contains a confirmed critical regression (attempt_guard.go permanent injected-forever latch silently disables legitimate future retry cycles per SPEC retry_policy). Fix dispatch blocked by codex-frontier-worker quota exhaustion (429, reset ~3h40m from 2026-07-10T12:31Z). Task remains open pending fix + re-verification.",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "make test-runners",
-      "acceptanceResult": "pass"
+      "acceptanceResult": "regression_found"
     }
   ],
   "assumptions": [
@@ -117,6 +117,18 @@
       "reversible": true
     }
   ],
-  "escalations": [],
+  "escalations": [
+    {
+      "timestamp": "2026-07-10T12:31:44.415183Z",
+      "severity": "blocker",
+      "kind": "quota_exhaustion",
+      "context": "DAG d50-runners is mid-fix on a CRITICAL regression found in t03-concurrent commit eb70a26 (attempt_guard.go permanently latches injected=true forever, silently disabling legitimate future retry cycles for an episode after its first injection in a long-lived process -- contradicts SPEC retry_policy.max_attempts/backoff_sequence). This regression is CONFIRMED via a probe test (episode correctly cycled Due->Attempting->Confirming->Due after confirmation timeout with attempts=1, then a second legitimate due cycle 1 hour later via the same semaphore instance failed to inject again, injector.count stuck at 1 instead of 2). A fix was dispatched twice (agent 62c958a7-d779-404 and retry a4e80e52-9a9d-44c) to scope the guard key to attempts-count-at-decision-time instead of a permanent latch. BOTH dispatch attempts failed immediately at the provider layer with: 429 [codex/gpt-5.5] All codex accounts reached configured quota threshold (reset after 3h40m-3h41m as reported at dispatch time). Zero tool calls were made by either agent -- this is a pure provider-quota block, not a task/implementation failure.",
+      "retryWorthy": true,
+      "retryAfter": "approximately 3h40m from 2026-07-10T12:31:09Z (i.e. approximately 2026-07-10T16:11Z) per provider-reported reset window",
+      "blockedTask": "t03-concurrent",
+      "currentBranchHead": "442f16d7e45aec4e0fed7560f4a9c3ddcffb320b",
+      "nextAction": "Retry dispatching the SAME fix (generation/attempts-count-scoped attempt_guard key instead of permanent injected-forever latch, plus TestGuardAllowsLegitimateRetryAfterNewDueCycle regression test) to codex-frontier-worker once the codex quota window resets. Do NOT accept eb70a26 as final -- t03-concurrent edge gate must NOT be marked passed until this regression is fixed and re-verified (a prior orchestrator turn incorrectly marked t03 passed on eb70a26 before this regression was caught by in-flight review; that acceptance is being retracted here)."
+    }
+  ],
   "knowledgeDelta": []
 }
