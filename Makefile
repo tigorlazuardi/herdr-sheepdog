@@ -2,7 +2,7 @@ LOCAL_BIN := $(CURDIR)/.tmp/bin
 STATICCHECK := $(LOCAL_BIN)/staticcheck
 GOLANGCI_LINT := $(LOCAL_BIN)/golangci-lint
 
-.PHONY: build test test-state test-herdr-cli test-adapters-capture verify fmt-check fmt vet staticcheck lint generate-check tools clean-tools
+.PHONY: build test test-state test-recovery test-herdr-cli test-adapters-capture verify fmt-check fmt vet staticcheck lint generate-check tools clean-tools
 
 # Local verification tools live under .tmp/bin so make verify works on fresh clones
 # without relying on globally installed binaries.
@@ -18,6 +18,10 @@ test:
 test-state:
 	@echo ">>> test-state"
 	CGO_ENABLED=0 go test -count=1 ./internal/state/...
+
+test-recovery:
+	@echo ">>> test-recovery"
+	CGO_ENABLED=0 go test -count=1 ./internal/recovery/...
 
 test-herdr-cli:
 	@echo ">>> test-herdr-cli"
