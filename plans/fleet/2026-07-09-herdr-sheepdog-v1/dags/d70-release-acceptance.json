@@ -2,7 +2,7 @@
   "dagId": "d70-release-acceptance",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d70-release-acceptance",
-  "updatedAt": "2026-07-11T02:25:00+07:00",
+  "updatedAt": "2026-07-11T02:36:00+07:00",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -34,14 +34,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "medium",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "21254e5c66882ea0a1f1a254b43df30a9e0ea7c9",
+      "artifactPointer": "cmd/supply-chain-check/, THIRD_PARTY_NOTICES.md, internal/release/{ParseChecksums,VerifyChecksum}",
+      "reviewVerdict": "pass (inline frontier)",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "make supply-chain-check",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t03-acceptance",
@@ -72,6 +72,12 @@
       "context": "t01-release: pre-existing errcheck violations surfaced by golangci-lint across internal/config, internal/state, internal/herdr, internal/platform, internal/recovery, internal/runner",
       "decision": "Fixed mechanically (defer f.Close() -> defer func(){ _ = f.Close() }()) with zero behavior change, in scope of t01 since make verify is a mandatory DAG-level gate.",
       "rationale": "make verify is a prerequisite for t03's checkCommand; these violations pre-date d70 and blocked the gate for unrelated reasons (golangci-lint installed via go install ...@latest drifted to a stricter errcheck default since earlier DAGs ran). Never weaken checks: fixed properly instead of disabling errcheck.",
+      "reversible": true
+    },
+    {
+      "context": "t02-supply-docs: toolchain pin, license policy, installer contract",
+      "decision": "Added `toolchain go1.26.5` to go.mod (matches CI go-version pin); fixed real stdlib vuln GO-2026-5856 (crypto/tls ECH leak) present under go1.26.4 by moving to the pinned toolchain. License policy treats MPL-2.0 as notice-required-but-allowed (weak, file-level copyleft, unmodified library use is MIT-distribution-compatible); GPL/AGPL/LGPL remain fail-closed blocked (none found across 107 audited modules). 'Checksum-only installer contract' implemented as a reusable fail-closed SHA256 verify-before-install function/test pair (internal/release.VerifyChecksum) against t01's dist/checksums.txt format, not a speculative install script, since no installer binary exists in this repo (distribution is via Herdr plugin manifest).",
+      "rationale": "Real vuln scan result required a genuine fix, not suppression. Installer contract scoped to what's real/testable now; a shell installer would be speculative infra ahead of need.",
       "reversible": true
     }
   ],
