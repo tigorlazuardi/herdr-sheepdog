@@ -128,6 +128,17 @@
       "blockedTask": "t03-concurrent",
       "currentBranchHead": "442f16d7e45aec4e0fed7560f4a9c3ddcffb320b",
       "nextAction": "Retry dispatching the SAME fix (generation/attempts-count-scoped attempt_guard key instead of permanent injected-forever latch, plus TestGuardAllowsLegitimateRetryAfterNewDueCycle regression test) to codex-frontier-worker once the codex quota window resets. Do NOT accept eb70a26 as final -- t03-concurrent edge gate must NOT be marked passed until this regression is fixed and re-verified (a prior orchestrator turn incorrectly marked t03 passed on eb70a26 before this regression was caught by in-flight review; that acceptance is being retracted here)."
+    },
+    {
+      "timestamp": "2026-07-10T13:02:50.980Z",
+      "severity": "blocker",
+      "kind": "quota_exhaustion",
+      "context": "Third dispatch of the SAME t03-concurrent attempt_guard.go fix (scope guard key to attempts-count-at-decision-time instead of permanent injected-forever latch, plus new TestGuardAllowsLegitimateRetryAfterNewDueCycle regression test) to codex-frontier-worker, agent 37f91bb3-e6d9-446. Failed immediately at provider layer, zero tool calls made (usage all-zero, empty content, stopReason=error), verbatim: 429: {\"message\":\"[codex/gpt-5.5] All codex accounts reached configured quota threshold (reset after 3h 8m 44s)\"}. This dispatch does NOT consume an implementation-attempt slot (zero tool calls / pure provider-quota block), consistent with the two prior 429 dispatches recorded in the previous escalation entry.",
+      "retryWorthy": true,
+      "retryAfter": "approximately 2026-07-10T16:11:35Z (3h8m44s from dispatch timestamp 2026-07-10T13:02:50.98Z), consistent with prior-reported ~2026-07-10T16:11Z reset window",
+      "blockedTask": "t03-concurrent",
+      "currentBranchHead": "50b7561c4526be6e793aef98efebc92762bd0d3f",
+      "nextAction": "Retry dispatching the SAME fix to codex-frontier-worker once codex quota window resets (~2026-07-10T16:11:35Z or later). This will be the first REAL implementation attempt (attempt 1 of the max-2 cap for the fix itself; eb70a26 is a separate, already-rejected implementation attempt from a prior dispatch round \u2014 captain/orchestrator should treat cap bookkeeping as: eb70a26 = attempt 1 (rejected, regression), this pending fix once it actually runs = attempt 2, per contract's 2-attempt cap on t03-concurrent). Do NOT accept eb70a26 as final. Do not dispatch again before the reset window \u2014 all attempts before ~16:11Z UTC will 429 identically and waste orchestrator turns without progress."
     }
   ],
   "knowledgeDelta": []
