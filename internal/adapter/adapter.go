@@ -55,6 +55,20 @@ type Adapter interface {
 	ParseReset(bottomRegion string) (Reset, bool)
 }
 
+// Lookup returns the tested adapter for a supported agent name.
+// It is the single allowlist used by callers that must distinguish Supported
+// Agents from Observe-Only agents before taking adapter-owned actions.
+func Lookup(name string) (Adapter, bool) {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case claudeName:
+		return Claude(), true
+	case codexName:
+		return Codex(), true
+	default:
+		return nil, false
+	}
+}
+
 // FinalLine returns the last non-empty line in bottomRegion after trimming terminal whitespace.
 func FinalLine(bottomRegion string) string {
 	trimmed := strings.TrimSpace(bottomRegion)

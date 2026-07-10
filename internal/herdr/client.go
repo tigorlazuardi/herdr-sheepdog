@@ -56,6 +56,11 @@ func (c *Client) Call(ctx context.Context, method Method, params any, result any
 	if err := method.Validate("method"); err != nil {
 		return err
 	}
+	if validator, ok := params.(interface{ Validate() error }); ok {
+		if err := validator.Validate(); err != nil {
+			return err
+		}
+	}
 
 	conn, err := c.dial(ctx)
 	if err != nil {
