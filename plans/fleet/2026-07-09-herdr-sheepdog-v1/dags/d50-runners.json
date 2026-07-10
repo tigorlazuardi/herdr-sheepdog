@@ -2,7 +2,7 @@
   "dagId": "d50-runners",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d50-runners",
-  "updatedAt": "2026-07-10T11:40:22.620707Z",
+  "updatedAt": "2026-07-10T12:05:00Z",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -17,14 +17,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "e88bde1596b9604707a3eb5724c4c1a74e542b57",
+      "artifactPointer": "internal/runner/{wire,classify,detector,hook,reconcile,runner_test}.go",
+      "reviewVerdict": "pass (inline frontier orchestrator review: build/vet/gofmt clean, -race green, real temp-file sqlite via sqlitetest.Open+state.Open, fake Herdr unix-socket, create-if-absent idempotency verified, concurrent hook+reconcile single-injection semaphore race test passes)",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "go test ./internal/runner/... -run \"Test(Hook|Reconcile|Overdue)\"",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t02-daemon",
