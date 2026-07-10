@@ -2,7 +2,7 @@
   "dagId": "d60-platform-plugin",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d60-platform-plugin",
-  "updatedAt": "2026-07-11T00:20:00Z",
+  "updatedAt": "2026-07-11T02:10:00Z",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -51,14 +51,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "bb29c5ab915289ccdb8b1c7d012620adc58f6d82",
+      "artifactPointer": "internal/platform/{stable.go,stable_test.go} (EnsureStableBinary/DetectDrift), internal/platform/platform.go (Status.Drifted/StableHash/CurrentHash), internal/command/command.go (scheduler update verb, schedulerManagerConfig stable-binary staging), internal/command/stable_scheduler_integration_test.go (black-box temp-SQLite + native systemd smoke), Makefile(test-platform-plugin now covers plugin+platform+command)",
+      "reviewVerdict": "pass",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "make test-platform-plugin",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     }
   ],
   "assumptions": [
@@ -79,8 +79,19 @@
       "decision": "Native systemd smoke tests (both internal/platform's TestNativeSystemdSmoke and internal/command's black-box CLI scheduler test) point XDG_CONFIG_HOME at the REAL $XDG_RUNTIME_DIR (e.g. /run/user/1000) instead of a fake temp directory, while production ResolvePaths/Manager code is untouched and still resolves the persistent $XDG_CONFIG_HOME/systemd/user or $HOME/.config/systemd/user location.",
       "rationale": "Empirically verified: `systemctl --user` is a control client for the already-running per-user systemd manager daemon (started at login with the real environment); overriding XDG_CONFIG_HOME only for the systemctl client process does not change which directories the live daemon searches for units, so a fake temp XDG_CONFIG_HOME produces unit files the daemon can never find (confirmed via direct reproduction: 'Unit could not be found', is-active returned inactive/exit 4). $XDG_RUNTIME_DIR/systemd/user is a real, always-present, per-session directory that the live daemon does actively watch and load from (confirmed end-to-end: setup->status reports Active:true, remove cleans up the resulting real ~/.config/systemd/user/timers.target.wants/ symlink via `systemctl --user disable --now`, which was independently verified to leave no stray unit behind after the test run). This is a test-isolation-only fix; it does not change any product behavior or persisted install location.",
       "reversible": true
+    },
+    {
+      "context": "t03-stable-binary: starting point was dirty uncommitted worktree groundwork from a prior interrupted worker run",
+      "decision": "Treated the existing dirty implementation (stable.go, stable_test.go, command.go/platform.go diffs, integration test) as the task's worker output rather than re-implementing from scratch; performed inline frontier review (this orchestrator is frontier-tier per contract's opus capability gate) plus full acceptance run (go build, CGO_ENABLED=0 build, go vet, gofmt -l, make test-platform-plugin x2, verbose native-systemd-smoke run confirmed executed not skipped) before committing as bb29c5a.",
+      "rationale": "Groundwork matched contract scope exactly (atomic temp-file+rename copy, hash-gated drift detection, explicit 'scheduler update' verb, real temp-file SQLite via state.Open, native systemd smoke that skips cleanly when systemctl/session unavailable) and independently verified correct/spec-matching (SPEC.mdx line 169 wording matches implementation verbatim) and green on repeated runs; discarding and re-implementing would have been pure waste with no correctness benefit, and the task brief explicitly said preserve-don't-discard.",
+      "reversible": true
     }
   ],
   "escalations": [],
-  "knowledgeDelta": []
+  "knowledgeDelta": [
+    {
+      "status": "proposed",
+      "note": "Native systemd smoke test that exercises a real timer->service activation (via systemctl --user enable --now) leaves a failed-unit record in `systemctl --user list-units` after the unit file is removed, because the failed activation history is cached separately from the unit file and only clears via `systemctl --user reset-failed` or daemon-reload/GC. Test cleanup should call `systemctl --user reset-failed <service>` in addition to `disable --now <timer>` if host/CI session hygiene between test runs matters; harmless to correctness (config-dir/status assertions still report installed=false correctly) but leaves cosmetic residue in the user's systemd session otherwise."
+    }
+  ]
 }
