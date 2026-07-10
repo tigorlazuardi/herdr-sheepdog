@@ -91,6 +91,24 @@ func (d *snapshotDetector) get(targetID string) (recovery.TargetSnapshot, bool) 
 	return snapshot, ok
 }
 
+func (d *snapshotDetector) upsertAgent(sessionID string, agent SnapshotAgent) {
+	snapshot := snapshotForAgent(sessionID, agent)
+	d.mu.Lock()
+	d.snapshots[snapshot.Identity.TargetID] = snapshot
+	d.mu.Unlock()
+}
+
+func (d *snapshotDetector) updatePaneAddress(targetID, paneID string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	snapshot, ok := d.snapshots[targetID]
+	if !ok {
+		return
+	}
+	snapshot.Identity.PaneID = paneID
+	d.snapshots[targetID] = snapshot
+}
+
 func snapshotForAgent(sessionID string, agent SnapshotAgent) recovery.TargetSnapshot {
 	identity := identityFor(sessionID, agent.ID, agent.PaneID)
 	status := recovery.TargetStatusUnknown
