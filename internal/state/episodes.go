@@ -3,8 +3,14 @@ package state
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
+
+	"github.com/go-jet/jet/v2/qrm"
+	. "github.com/go-jet/jet/v2/sqlite"
+	"github.com/tigorlazuardi/herdr-sheepdog/internal/state/gen/model"
+	"github.com/tigorlazuardi/herdr-sheepdog/internal/state/gen/table"
 )
 
 type EpisodeSpec struct {
@@ -29,16 +35,47 @@ func CreateEpisode(ctx context.Context, db *sql.DB, spec EpisodeSpec, now time.T
 	if spec.DueAt == nil || !spec.DueAt.After(now) {
 		state = EpisodeStateDue
 	}
-	var due any
+	var due *string
 	if spec.DueAt != nil {
-		due = formatTimestamp(*spec.DueAt)
+		dueText := formatTimestamp(*spec.DueAt)
+		due = &dueText
 	}
 	nowText := formatTimestamp(now)
-	_, err := db.ExecContext(ctx, `
-INSERT INTO failure_episode (id, target_id, session_id, stable_terminal_id, pane_id, adapter, agent, failure_kind, classification, timing_source, state, attempts, due_at, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
-		spec.ID, spec.TargetID, spec.SessionID, spec.StableTerminalID, spec.PaneID, spec.Adapter, spec.Agent, spec.FailureKind, spec.Classification, spec.TimingSource, state, due, nowText, nowText)
-	if err != nil {
+	id := spec.ID
+	stmt := table.FailureEpisode.INSERT(
+		table.FailureEpisode.ID,
+		table.FailureEpisode.TargetID,
+		table.FailureEpisode.SessionID,
+		table.FailureEpisode.StableTerminalID,
+		table.FailureEpisode.PaneID,
+		table.FailureEpisode.Adapter,
+		table.FailureEpisode.Agent,
+		table.FailureEpisode.FailureKind,
+		table.FailureEpisode.Classification,
+		table.FailureEpisode.TimingSource,
+		table.FailureEpisode.State,
+		table.FailureEpisode.Attempts,
+		table.FailureEpisode.DueAt,
+		table.FailureEpisode.CreatedAt,
+		table.FailureEpisode.UpdatedAt,
+	).MODEL(model.FailureEpisode{
+		ID:               &id,
+		TargetID:         spec.TargetID,
+		SessionID:        spec.SessionID,
+		StableTerminalID: spec.StableTerminalID,
+		PaneID:           spec.PaneID,
+		Adapter:          spec.Adapter,
+		Agent:            spec.Agent,
+		FailureKind:      spec.FailureKind,
+		Classification:   spec.Classification,
+		TimingSource:     spec.TimingSource,
+		State:            state,
+		Attempts:         0,
+		DueAt:            due,
+		CreatedAt:        nowText,
+		UpdatedAt:        nowText,
+	})
+	if _, err := stmt.ExecContext(ctx, db); err != nil {
 		return fmt.Errorf("create failure episode: %w", err)
 	}
 	return nil
@@ -79,7 +116,16 @@ func RecordEpisodeAttempt(ctx context.Context, db *sql.DB, episodeID string, now
 		if state != EpisodeStateAttempting && state != EpisodeStateConfirming {
 			return &InvalidTransitionError{From: state, To: "record_attempt"}
 		}
-		res, err := conn.ExecContext(ctx, `UPDATE failure_episode SET attempts = attempts + 1, last_attempt_at = ?, last_outcome = ?, updated_at = ? WHERE id = ?`, nowText, outcome, nowText, episodeID)
+		res, err := table.FailureEpisode.
+			UPDATE().
+			SET(
+				table.FailureEpisode.Attempts.SET(table.FailureEpisode.Attempts.ADD(Int(1))),
+				table.FailureEpisode.LastAttemptAt.SET(String(nowText)),
+				table.FailureEpisode.LastOutcome.SET(String(outcome)),
+				table.FailureEpisode.UpdatedAt.SET(String(nowText)),
+			).
+			WHERE(table.FailureEpisode.ID.EQ(String(episodeID))).
+			ExecContext(ctx, conn)
 		if err != nil {
 			return fmt.Errorf("record failure episode attempt: %w", err)
 		}
@@ -119,38 +165,60 @@ func SupersedeEpisode(ctx context.Context, db *sql.DB, episodeID string, now tim
 	})
 }
 
-func episodeState(ctx context.Context, q interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, episodeID string) (string, error) {
-	var state string
-	if err := q.QueryRowContext(ctx, `SELECT state FROM failure_episode WHERE id = ?`, episodeID).Scan(&state); err != nil {
-		if err == sql.ErrNoRows {
+func episodeState(ctx context.Context, q qrm.Queryable, episodeID string) (string, error) {
+	stmt := SELECT(table.FailureEpisode.State).
+		FROM(table.FailureEpisode).
+		WHERE(table.FailureEpisode.ID.EQ(String(episodeID)))
+	var episode model.FailureEpisode
+	if err := stmt.QueryContext(ctx, q, &episode); err != nil {
+		if errors.Is(err, qrm.ErrNoRows) {
 			return "", ErrEpisodeNotActive
 		}
 		return "", fmt.Errorf("read failure episode state: %w", err)
 	}
-	return state, nil
+	return episode.State, nil
 }
 
 func setEpisodeState(ctx context.Context, conn *sql.Conn, episodeID, toState string, now time.Time, stateTimestampColumn string) error {
 	nowText := formatTimestamp(now)
-	completedAt := any(nil)
+	assignments := []ColumnAssigment{
+		table.FailureEpisode.State.SET(String(toState)),
+		table.FailureEpisode.UpdatedAt.SET(String(nowText)),
+	}
 	if isCompletedTerminalState(toState) {
-		completedAt = nowText
+		// Preserve any prior completed_at (COALESCE(completed_at, nowText)); a
+		// non-terminal target left completed_at unchanged, so only assign here.
+		assignments = append(assignments, table.FailureEpisode.CompletedAt.SET(
+			StringExp(Func("COALESCE", table.FailureEpisode.CompletedAt, String(nowText))),
+		))
 	}
-	query := `UPDATE failure_episode SET state = ?, updated_at = ?, completed_at = COALESCE(completed_at, ?)`
-	args := []any{toState, nowText, completedAt}
-	if stateTimestampColumn != "" {
-		query += `, ` + stateTimestampColumn + ` = ?`
-		args = append(args, nowText)
+	switch stateTimestampColumn {
+	case "":
+		// no state-specific timestamp column requested
+	case "acknowledged_at":
+		assignments = append(assignments, table.FailureEpisode.AcknowledgedAt.SET(String(nowText)))
+	case "superseded_at":
+		assignments = append(assignments, table.FailureEpisode.SupersededAt.SET(String(nowText)))
+	default:
+		return fmt.Errorf("unsupported state timestamp column %q", stateTimestampColumn)
 	}
-	query += ` WHERE id = ?`
-	args = append(args, episodeID)
-	res, err := conn.ExecContext(ctx, query, args...)
+	res, err := table.FailureEpisode.
+		UPDATE().
+		SET(assignments[0], toAnySlice(assignments[1:])...).
+		WHERE(table.FailureEpisode.ID.EQ(String(episodeID))).
+		ExecContext(ctx, conn)
 	if err != nil {
 		return fmt.Errorf("transition failure episode: %w", err)
 	}
 	return expectOneRow(res, "transition failure episode")
+}
+
+func toAnySlice(assignments []ColumnAssigment) []any {
+	out := make([]any, len(assignments))
+	for i, a := range assignments {
+		out[i] = a
+	}
+	return out
 }
 
 func expectOneRow(res sql.Result, operation string) error {

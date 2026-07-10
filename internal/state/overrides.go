@@ -5,6 +5,10 @@ import (
 	"database/sql"
 	"fmt"
 	"time"
+
+	. "github.com/go-jet/jet/v2/sqlite"
+	"github.com/tigorlazuardi/herdr-sheepdog/internal/state/gen/model"
+	"github.com/tigorlazuardi/herdr-sheepdog/internal/state/gen/table"
 )
 
 // CreateOneShotOverride rejects creation when an episode already has a pending
@@ -25,15 +29,34 @@ func CreateOneShotOverride(ctx context.Context, db *sql.DB, id, episodeID string
 		if !isOverrideActiveState(state) {
 			return ErrEpisodeNotActive
 		}
-		var pending int
-		if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM one_shot_override WHERE episode_id = ? AND consumed_at IS NULL`, episodeID).Scan(&pending); err != nil {
+		var pending struct {
+			Count int `alias:"count"`
+		}
+		countStmt := SELECT(COUNT(STAR).AS("count")).
+			FROM(table.OneShotOverride).
+			WHERE(
+				table.OneShotOverride.EpisodeID.EQ(String(episodeID)).
+					AND(table.OneShotOverride.ConsumedAt.IS_NULL()),
+			)
+		if err := countStmt.QueryContext(ctx, conn, &pending); err != nil {
 			return fmt.Errorf("count pending one-shot overrides: %w", err)
 		}
-		if pending > 0 {
+		if pending.Count > 0 {
 			return ErrOverrideAlreadyPending
 		}
-		_, err = conn.ExecContext(ctx, `INSERT INTO one_shot_override (id, episode_id, resume_at, created_at) VALUES (?, ?, ?, ?)`, id, episodeID, formatTimestamp(resumeAt), formatTimestamp(now))
-		if err != nil {
+		overrideID := id
+		insertStmt := table.OneShotOverride.INSERT(
+			table.OneShotOverride.ID,
+			table.OneShotOverride.EpisodeID,
+			table.OneShotOverride.ResumeAt,
+			table.OneShotOverride.CreatedAt,
+		).MODEL(model.OneShotOverride{
+			ID:        &overrideID,
+			EpisodeID: episodeID,
+			ResumeAt:  formatTimestamp(resumeAt),
+			CreatedAt: formatTimestamp(now),
+		})
+		if _, err := insertStmt.ExecContext(ctx, conn); err != nil {
 			return fmt.Errorf("create one-shot override: %w", err)
 		}
 		return nil
@@ -46,7 +69,14 @@ func ConsumeOneShotOverride(ctx context.Context, db *sql.DB, id string, now time
 	}
 	nowText := formatTimestamp(now)
 	return withImmediateTx(ctx, db, func(conn *sql.Conn) error {
-		res, err := conn.ExecContext(ctx, `UPDATE one_shot_override SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL`, nowText, id)
+		res, err := table.OneShotOverride.
+			UPDATE().
+			SET(table.OneShotOverride.ConsumedAt.SET(String(nowText))).
+			WHERE(
+				table.OneShotOverride.ID.EQ(String(id)).
+					AND(table.OneShotOverride.ConsumedAt.IS_NULL()),
+			).
+			ExecContext(ctx, conn)
 		if err != nil {
 			return fmt.Errorf("consume one-shot override: %w", err)
 		}

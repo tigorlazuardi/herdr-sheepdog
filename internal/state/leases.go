@@ -5,6 +5,10 @@ import (
 	"database/sql"
 	"fmt"
 	"time"
+
+	. "github.com/go-jet/jet/v2/sqlite"
+	"github.com/tigorlazuardi/herdr-sheepdog/internal/state/gen/model"
+	"github.com/tigorlazuardi/herdr-sheepdog/internal/state/gen/table"
 )
 
 type LeaseSpec struct {
@@ -28,20 +32,34 @@ func AcquireLease(ctx context.Context, db *sql.DB, spec LeaseSpec, now time.Time
 	nowText := formatTimestamp(now)
 	expiresText := formatTimestamp(now.Add(ttl))
 	err := withImmediateTx(ctx, db, func(conn *sql.Conn) error {
-		res, err := conn.ExecContext(ctx, `
-INSERT INTO recovery_lease (target_id, session_id, stable_terminal_id, pane_id, holder_id, runner_kind, acquired_at, expires_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(target_id) DO UPDATE SET
-    session_id = excluded.session_id,
-    stable_terminal_id = excluded.stable_terminal_id,
-    pane_id = excluded.pane_id,
-    holder_id = excluded.holder_id,
-    runner_kind = excluded.runner_kind,
-    acquired_at = excluded.acquired_at,
-    expires_at = excluded.expires_at,
-    updated_at = excluded.updated_at
-WHERE recovery_lease.expires_at <= ?`,
-			spec.TargetID, spec.SessionID, spec.StableTerminalID, spec.PaneID, spec.HolderID, spec.RunnerKind, nowText, expiresText, nowText, nowText)
+		lease := model.RecoveryLease{
+			TargetID:         &spec.TargetID,
+			SessionID:        spec.SessionID,
+			StableTerminalID: spec.StableTerminalID,
+			PaneID:           spec.PaneID,
+			HolderID:         spec.HolderID,
+			RunnerKind:       spec.RunnerKind,
+			AcquiredAt:       nowText,
+			ExpiresAt:        expiresText,
+			UpdatedAt:        nowText,
+		}
+		res, err := table.RecoveryLease.
+			INSERT(table.RecoveryLease.AllColumns).
+			MODEL(lease).
+			ON_CONFLICT(table.RecoveryLease.TargetID).
+			DO_UPDATE(
+				SET(
+					table.RecoveryLease.SessionID.SET(table.RecoveryLease.EXCLUDED.SessionID),
+					table.RecoveryLease.StableTerminalID.SET(table.RecoveryLease.EXCLUDED.StableTerminalID),
+					table.RecoveryLease.PaneID.SET(table.RecoveryLease.EXCLUDED.PaneID),
+					table.RecoveryLease.HolderID.SET(table.RecoveryLease.EXCLUDED.HolderID),
+					table.RecoveryLease.RunnerKind.SET(table.RecoveryLease.EXCLUDED.RunnerKind),
+					table.RecoveryLease.AcquiredAt.SET(table.RecoveryLease.EXCLUDED.AcquiredAt),
+					table.RecoveryLease.ExpiresAt.SET(table.RecoveryLease.EXCLUDED.ExpiresAt),
+					table.RecoveryLease.UpdatedAt.SET(table.RecoveryLease.EXCLUDED.UpdatedAt),
+				).WHERE(table.RecoveryLease.ExpiresAt.LT_EQ(String(nowText))),
+			).
+			ExecContext(ctx, conn)
 		if err != nil {
 			return fmt.Errorf("acquire recovery lease: %w", err)
 		}
@@ -68,7 +86,14 @@ func RenewLease(ctx context.Context, db *sql.DB, targetID, holderID string, now 
 	nowText := formatTimestamp(now)
 	expiresText := formatTimestamp(now.Add(ttl))
 	return withImmediateTx(ctx, db, func(conn *sql.Conn) error {
-		res, err := conn.ExecContext(ctx, `UPDATE recovery_lease SET expires_at = ?, updated_at = ? WHERE target_id = ? AND holder_id = ?`, expiresText, nowText, targetID, holderID)
+		res, err := table.RecoveryLease.
+			UPDATE(table.RecoveryLease.ExpiresAt, table.RecoveryLease.UpdatedAt).
+			SET(expiresText, nowText).
+			WHERE(
+				table.RecoveryLease.TargetID.EQ(String(targetID)).
+					AND(table.RecoveryLease.HolderID.EQ(String(holderID))),
+			).
+			ExecContext(ctx, conn)
 		if err != nil {
 			return fmt.Errorf("renew recovery lease: %w", err)
 		}
@@ -91,7 +116,13 @@ func ReleaseLease(ctx context.Context, db *sql.DB, targetID, holderID string) er
 		return err
 	}
 	return withImmediateTx(ctx, db, func(conn *sql.Conn) error {
-		res, err := conn.ExecContext(ctx, `DELETE FROM recovery_lease WHERE target_id = ? AND holder_id = ?`, targetID, holderID)
+		res, err := table.RecoveryLease.
+			DELETE().
+			WHERE(
+				table.RecoveryLease.TargetID.EQ(String(targetID)).
+					AND(table.RecoveryLease.HolderID.EQ(String(holderID))),
+			).
+			ExecContext(ctx, conn)
 		if err != nil {
 			return fmt.Errorf("release recovery lease: %w", err)
 		}
