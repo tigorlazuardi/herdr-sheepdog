@@ -56,7 +56,7 @@ func TestDaemonReconnectResubscribesAndResnapshots(t *testing.T) {
 		t.Fatal("daemon did not survive disconnect and resubscribe")
 	}
 	waitUntil(t, func() bool {
-		return injector.count.Load() == 1 && episodeAttempts(t, db) == 1 && noAttemptingEpisodes(t, db)
+		return injector.count.Load() == 1 && episodeAttempts(t, db) == 1 && noAttemptingEpisodes(t, db) && targetStateIs(t, db, "default:codex", state.EpisodeStateDue)
 	})
 	cancel()
 	result := <-done
@@ -66,24 +66,28 @@ func TestDaemonReconnectResubscribesAndResnapshots(t *testing.T) {
 	if got := countEpisodes(t, db); got != 1 {
 		t.Fatalf("episodes = %d, want 1", got)
 	}
-	assertTargetState(t, db, "default:codex", state.EpisodeStateConfirming)
+	// Confirmation is a synchronous one-shot detector.Status check; this fake's snapshot never reports working, so the completed leased attempt returns to Due, matching TestHookWorkerTransientImmediateAttempt.
+	assertTargetState(t, db, "default:codex", state.EpisodeStateDue)
 }
 
 func TestDaemonDedupeSkipsRepeatedInjectionForSameEvent(t *testing.T) {
 	db := openRunnerTestDB(t)
+	if err := state.CreateEpisode(context.Background(), db, state.EpisodeSpec{
+		ID: "ep-marker", TargetID: "default:marker", SessionID: "default", StableTerminalID: "marker", PaneID: "pane-marker-old",
+		Adapter: "codex", Agent: "codex", FailureKind: state.FailureKindTransient, Classification: "marker", TimingSource: state.TimingSourceImmediate, DueAt: &runnerNow,
+	}, runnerNow); err != nil {
+		t.Fatalf("create marker episode: %v", err)
+	}
 	injector := &countingInjector{}
 	event := daemonEventFrame("pane.agent_detected", "default", map[string]any{"id": "codex", "agent": "codex", "pane_id": "pane-1", "status": "blocked", "detection_text": "Codex network error: gateway timeout; retry"})
-	server := startRunnerFakeHerdr(t, orderedDaemonHandler(t, nil, []map[string]any{event, event}))
+	marker := daemonEventFrame("pane.moved", "default", map[string]any{"id": "marker", "agent": "codex", "old_pane_id": "pane-marker-old", "pane_id": "pane-marker-new"})
+	server := startRunnerFakeHerdr(t, orderedDaemonHandler(t, nil, []map[string]any{event, event, marker}))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := runDaemonAsync(t, ctx, DaemonSpec{DB: db, Client: daemonClient(server), Config: instantConfig(), Clock: clock.NewFake(runnerNow), Injector: injector})
 	waitUntil(t, func() bool {
-		return injector.count.Load() == 1 && countEpisodes(t, db) == 1 && episodeAttempts(t, db) == 1 && noAttemptingEpisodes(t, db)
+		return injector.count.Load() == 1 && countEpisodes(t, db) == 2 && episodeAttempts(t, db) == 1 && noAttemptingEpisodes(t, db) && markerPaneMoved(t, db)
 	})
-	// The duplicate event is delivered on the same subscription after the first
-	// synchronous recovery attempt completes; give the daemon loop a chance to
-	// consume that replay before cancelling the subscription context.
-	time.Sleep(50 * time.Millisecond)
 	cancel()
 	result := <-done
 	if result.err != nil {
@@ -301,6 +305,27 @@ func noAttemptingEpisodes(t *testing.T, db *sql.DB) bool {
 		t.Fatalf("count attempting episodes: %v", err)
 	}
 	return count == 0
+}
+
+func targetStateIs(t *testing.T, db *sql.DB, targetID, want string) bool {
+	t.Helper()
+	var got string
+	if err := db.QueryRow(`SELECT state FROM failure_episode WHERE target_id = ?`, targetID).Scan(&got); err != nil {
+		if err == sql.ErrNoRows {
+			return false
+		}
+		t.Fatalf("read state for %s: %v", targetID, err)
+	}
+	return got == want
+}
+
+func markerPaneMoved(t *testing.T, db *sql.DB) bool {
+	t.Helper()
+	var paneID string
+	if err := db.QueryRow(`SELECT pane_id FROM failure_episode WHERE target_id = ?`, "default:marker").Scan(&paneID); err != nil {
+		t.Fatalf("read marker episode pane: %v", err)
+	}
+	return paneID == "pane-marker-new"
 }
 
 var _ recovery.Injector = (*countingInjector)(nil)
