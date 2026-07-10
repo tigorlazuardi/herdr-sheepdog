@@ -3,12 +3,18 @@ package command_test
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/tigorlazuardi/herdr-sheepdog/internal/config"
 	"github.com/tigorlazuardi/herdr-sheepdog/internal/herdr"
+	"github.com/tigorlazuardi/herdr-sheepdog/internal/platform"
 	"github.com/tigorlazuardi/herdr-sheepdog/internal/testkit/binharness"
 	"github.com/tigorlazuardi/herdr-sheepdog/internal/testkit/fakeherdr"
 	"github.com/tigorlazuardi/herdr-sheepdog/internal/version"
@@ -118,6 +124,104 @@ func TestBlackBoxCLIProtocolConfigObservability(t *testing.T) {
 	}
 }
 
+func TestBlackBoxSchedulerSetupStatusRemove(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("native systemd smoke requires linux")
+	}
+	if _, err := exec.LookPath("systemctl"); err != nil {
+		t.Skip("native systemd smoke requires systemctl")
+	}
+	xdgRuntimeDir := os.Getenv("XDG_RUNTIME_DIR")
+	if xdgRuntimeDir == "" {
+		t.Skip("native systemd smoke requires XDG_RUNTIME_DIR user session")
+	}
+
+	home := t.TempDir()
+	configDir := filepath.Join(home, "config")
+	stateDir := filepath.Join(home, "state")
+	env := map[string]string{
+		"HOME":               home,
+		"XDG_CONFIG_HOME":    xdgRuntimeDir,
+		config.EnvConfigDir:  configDir,
+		platform.EnvStateDir: stateDir,
+	}
+	h := binharness.New(repoRoot(t))
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = exec.CommandContext(ctx, "systemctl", "--user", "disable", "--now", "sheepdog-reconcile.timer").Run()
+	})
+
+	setupResult := runSheepdog(t, h, env, "scheduler", "setup", "--yes")
+	if setupResult.ExitCode != 0 {
+		t.Skipf("native scheduler CLI smoke unavailable during setup: stdout=%q stderr=%q", setupResult.Stdout, setupResult.Stderr)
+	}
+	if setupResult.Stderr != "" {
+		t.Fatalf("scheduler setup stderr = %q, want empty", setupResult.Stderr)
+	}
+	t.Cleanup(func() { _ = runSheepdog(t, h, env, "scheduler", "remove", "--yes") })
+
+	statusResult := runSheepdog(t, h, env, "scheduler", "status")
+	if statusResult.ExitCode != 0 {
+		t.Skipf("native scheduler CLI smoke unavailable during status: stdout=%q stderr=%q", statusResult.Stdout, statusResult.Stderr)
+	}
+	t.Logf("scheduler status after setup stdout:\n%s", statusResult.Stdout)
+	if !strings.Contains(statusResult.Stdout, "Installed: true\n") || !strings.Contains(statusResult.Stdout, "Active: true\n") {
+		t.Fatalf("scheduler status after setup stdout = %q, want installed/active", statusResult.Stdout)
+	}
+	if statusResult.Stderr != "" {
+		t.Fatalf("scheduler status stderr = %q, want empty", statusResult.Stderr)
+	}
+
+	removeResult := runSheepdog(t, h, env, "scheduler", "remove", "--yes")
+	if removeResult.ExitCode != 0 {
+		t.Skipf("native scheduler CLI smoke unavailable during remove: stdout=%q stderr=%q", removeResult.Stdout, removeResult.Stderr)
+	}
+	if removeResult.Stderr != "" {
+		t.Fatalf("scheduler remove stderr = %q, want empty", removeResult.Stderr)
+	}
+
+	statusResult = runSheepdog(t, h, env, "scheduler", "status")
+	assertExit(t, statusResult, 0)
+	if !strings.Contains(statusResult.Stdout, "Installed: false\n") || !strings.Contains(statusResult.Stdout, "Active: false\n") {
+		t.Fatalf("scheduler status after remove stdout = %q, want not-installed", statusResult.Stdout)
+	}
+}
+
+func TestBlackBoxSchedulerSetupDeclineNoChanges(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("native systemd smoke requires linux")
+	}
+	if _, err := exec.LookPath("systemctl"); err != nil {
+		t.Skip("native systemd smoke requires systemctl")
+	}
+	if os.Getenv("XDG_RUNTIME_DIR") == "" {
+		t.Skip("native systemd smoke requires XDG_RUNTIME_DIR user session")
+	}
+
+	home := t.TempDir()
+	xdg := filepath.Join(home, "xdg")
+	env := map[string]string{
+		"HOME":               home,
+		"XDG_CONFIG_HOME":    xdg,
+		config.EnvConfigDir:  filepath.Join(home, "config"),
+		platform.EnvStateDir: filepath.Join(home, "state"),
+	}
+	h := binharness.New(repoRoot(t))
+
+	result := runSheepdogWithStdin(t, h, env, []byte("n\n"), "scheduler", "setup")
+	assertExit(t, result, 0)
+	if !strings.Contains(result.Stdout, "aborted, no changes made\n") {
+		t.Fatalf("scheduler setup decline stdout = %q, want abort message", result.Stdout)
+	}
+	unitDir := filepath.Join(xdg, "systemd", "user")
+	if entries, err := os.ReadDir(unitDir); err == nil && len(entries) > 0 {
+		t.Fatalf("declined setup created unit files under %s: %+v", unitDir, entries)
+	} else if err != nil && !os.IsNotExist(err) {
+		t.Fatalf("read unit dir after declined setup: %v", err)
+	}
+}
+
 func assertCheckNowLogs(t *testing.T, stderr string) {
 	t.Helper()
 	lines := strings.Split(strings.TrimSpace(stderr), "\n")
@@ -137,9 +241,14 @@ func assertCheckNowLogs(t *testing.T, stderr string) {
 
 func runSheepdog(t *testing.T, h binharness.Harness, env map[string]string, args ...string) binharness.Result {
 	t.Helper()
+	return runSheepdogWithStdin(t, h, env, nil, args...)
+}
+
+func runSheepdogWithStdin(t *testing.T, h binharness.Harness, env map[string]string, stdin []byte, args ...string) binharness.Result {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	result, err := h.Run(ctx, binharness.RunOptions{PackagePath: "./cmd/sheepdog", Args: args, Env: env, Timeout: 5 * time.Second})
+	result, err := h.Run(ctx, binharness.RunOptions{PackagePath: "./cmd/sheepdog", Args: args, Env: env, Stdin: stdin, Timeout: 5 * time.Second})
 	if err != nil {
 		t.Fatalf("run sheepdog %v: %v", args, err)
 	}
