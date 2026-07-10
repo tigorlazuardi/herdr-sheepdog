@@ -1,6 +1,9 @@
 package release
 
 import (
+	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -93,6 +96,52 @@ func CheckVersion(manifestVersion, binaryVersion, gitTag string, tagged bool) er
 		if trimmed != manifestVersion {
 			return fmt.Errorf("%w: git tag %q does not match manifest version %q", ErrReleaseCheck, gitTag, manifestVersion)
 		}
+	}
+	return nil
+}
+
+func ParseChecksums(r io.Reader) (map[string]string, error) {
+	checksums := map[string]string{}
+	s := bufio.NewScanner(r)
+	for s.Scan() {
+		line := strings.TrimSpace(s.Text())
+		if line == "" {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) != 2 {
+			return nil, fmt.Errorf("%w: malformed checksum line %q", ErrReleaseCheck, line)
+		}
+		sum, name := fields[0], fields[1]
+		if len(sum) != sha256.Size*2 {
+			return nil, fmt.Errorf("%w: checksum for %s is not SHA256", ErrReleaseCheck, name)
+		}
+		if _, err := hex.DecodeString(sum); err != nil {
+			return nil, fmt.Errorf("%w: checksum for %s is not hex", ErrReleaseCheck, name)
+		}
+		checksums[name] = strings.ToLower(sum)
+	}
+	if err := s.Err(); err != nil {
+		return nil, fmt.Errorf("%w: read checksums: %v", ErrReleaseCheck, err)
+	}
+	if len(checksums) == 0 {
+		return nil, fmt.Errorf("%w: checksums manifest is empty", ErrReleaseCheck)
+	}
+	return checksums, nil
+}
+
+func VerifyChecksum(binary io.Reader, name string, checksums map[string]string) error {
+	want, ok := checksums[name]
+	if !ok {
+		return fmt.Errorf("%w: missing checksum for %s", ErrReleaseCheck, name)
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, binary); err != nil {
+		return fmt.Errorf("%w: hash %s: %v", ErrReleaseCheck, name, err)
+	}
+	got := hex.EncodeToString(h.Sum(nil))
+	if got != strings.ToLower(want) {
+		return fmt.Errorf("%w: checksum mismatch for %s", ErrReleaseCheck, name)
 	}
 	return nil
 }

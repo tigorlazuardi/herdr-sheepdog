@@ -1,7 +1,10 @@
 package release
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -42,6 +45,38 @@ func TestCheckVersion(t *testing.T) {
 	wantErr(t, CheckVersion("1.2.3", "1.2.4", "", false), "does not match")
 	wantErr(t, CheckVersion("1.2", "1.2", "", false), "SemVer")
 	wantErr(t, CheckVersion("1.2.3", "1.2.3", "v1.2.4", true), "git tag")
+}
+
+func TestVerifyChecksumContract(t *testing.T) {
+	payload := "release binary"
+	sum := sha256.Sum256([]byte(payload))
+	manifest := fmt.Sprintf("%s  dist/sheepdog_linux_amd64\n", hex.EncodeToString(sum[:]))
+	checksums, err := ParseChecksums(strings.NewReader(manifest))
+	if err != nil {
+		t.Fatalf("ParseChecksums: %v", err)
+	}
+	if err := VerifyChecksum(strings.NewReader(payload), "dist/sheepdog_linux_amd64", checksums); err != nil {
+		t.Fatalf("VerifyChecksum accept: %v", err)
+	}
+	wantErr(t, VerifyChecksum(strings.NewReader("tampered"), "dist/sheepdog_linux_amd64", checksums), "checksum mismatch")
+	wantErr(t, VerifyChecksum(strings.NewReader(payload), "dist/sheepdog_darwin_amd64", checksums), "missing checksum")
+}
+
+func TestParseChecksumsFailsClosed(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		text string
+		want string
+	}{
+		{name: "malformed", text: "not enough fields\n", want: "malformed"},
+		{name: "not sha256", text: "abc  dist/sheepdog\n", want: "not SHA256"},
+		{name: "empty", text: "\n", want: "empty"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := ParseChecksums(strings.NewReader(tc.text))
+			wantErr(t, err, tc.want)
+		})
+	}
 }
 
 func wantErr(t *testing.T, err error, contains string) {

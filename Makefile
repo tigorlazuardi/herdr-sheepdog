@@ -2,8 +2,9 @@ LOCAL_BIN := $(CURDIR)/.tmp/bin
 STATICCHECK := $(LOCAL_BIN)/staticcheck
 GOLANGCI_LINT := $(LOCAL_BIN)/golangci-lint
 CYCLONEDX_GOMOD := $(LOCAL_BIN)/cyclonedx-gomod
+GOVULNCHECK := $(LOCAL_BIN)/govulncheck
 
-.PHONY: build test test-state test-recovery test-runners test-platform-plugin test-herdr-cli test-adapters-capture verify fmt-check fmt vet staticcheck lint generate-check tools release-check clean-tools
+.PHONY: build test test-state test-recovery test-runners test-platform-plugin test-herdr-cli test-adapters-capture verify fmt-check fmt vet staticcheck lint generate-check tools release-check supply-chain-check clean-tools
 
 # Local verification tools live under .tmp/bin so make verify works on fresh clones
 # without relying on globally installed binaries.
@@ -82,11 +83,29 @@ generate-check:
 		exit 1; \
 	fi
 
-tools: $(STATICCHECK) $(GOLANGCI_LINT)
+tools: $(STATICCHECK) $(GOLANGCI_LINT) $(GOVULNCHECK)
 
 release-check: $(CYCLONEDX_GOMOD)
 	@echo ">>> release-check"
 	CGO_ENABLED=0 go run ./cmd/release-check --sbom-tool $(CYCLONEDX_GOMOD)
+
+supply-chain-check: $(GOVULNCHECK)
+	@echo ">>> supply-chain-check"
+	@before="$$(mktemp)"; \
+	after="$$(mktemp)"; \
+	trap 'rm -f "$$before" "$$after"' EXIT; \
+	git status --porcelain=v1 --untracked-files=all -- . > "$$before"; \
+	CGO_ENABLED=0 go run ./cmd/supply-chain-check --govulncheck $(GOVULNCHECK) || { echo "supply-chain-check failed"; exit 1; }; \
+	git status --porcelain=v1 --untracked-files=all -- . > "$$after"; \
+	if ! cmp -s "$$before" "$$after"; then \
+		echo "third-party notices drifted; run make supply-chain-check and review the diff"; \
+		echo "status before:"; \
+		cat "$$before"; \
+		echo "status after:"; \
+		cat "$$after"; \
+		git diff -- THIRD_PARTY_NOTICES.md go.mod go.sum; \
+		exit 1; \
+	fi
 
 $(STATICCHECK):
 	mkdir -p $(LOCAL_BIN)
@@ -99,6 +118,10 @@ $(GOLANGCI_LINT):
 $(CYCLONEDX_GOMOD):
 	mkdir -p $(LOCAL_BIN)
 	GOBIN=$(LOCAL_BIN) go install github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@latest
+
+$(GOVULNCHECK):
+	mkdir -p $(LOCAL_BIN)
+	GOBIN=$(LOCAL_BIN) go install golang.org/x/vuln/cmd/govulncheck@latest
 
 clean-tools:
 	rm -rf $(LOCAL_BIN)
