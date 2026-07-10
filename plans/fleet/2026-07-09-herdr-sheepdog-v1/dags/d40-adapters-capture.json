@@ -2,7 +2,7 @@
   "dagId": "d40-adapters-capture",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d40-adapters-capture",
-  "updatedAt": "2026-07-10T06:12:56Z",
+  "updatedAt": "2026-07-10T06:15:24Z",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -51,10 +51,10 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
+      "edgeGateStatus": "blocked",
       "commitSha": null,
       "artifactPointer": null,
-      "reviewVerdict": null,
+      "reviewVerdict": "not-attempted",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "make test-adapters-capture",
@@ -81,6 +81,14 @@
       "reversible": true
     }
   ],
-  "escalations": [],
+  "escalations": [
+    {
+      "taskId": "t03-capture",
+      "context": "Two consecutive codex-frontier-worker spawns for t03-capture returned immediately (14.2s, 0 tool uses, no output) with a system-injected \"You have reached your turn limit. Wrap up immediately\" message appearing before the worker took any action. This happened on both attempt 1 and attempt 2 (contract caps at two implementation attempts). t01-adapters (1.0M tokens) and t02-injection (769.8k tokens) both ran full-length frontier sessions immediately prior in this same DAG run, consuming ~1.8M tokens; the t03 failures are consistent with a run-level turn/token budget ceiling being hit rather than any defect in the t03 task spec or prompt.",
+      "decision": "Do not spend a third attempt (contract bounds attempts at two). Report DAG_FAILED (partial) to captain with t01/t02 fully passed and committed, t03-capture blocked, and recommend captain re-dispatch t03-capture alone (e.g. fresh session/budget or non-background foreground spawn) rather than re-running the whole DAG.",
+      "rationale": "Frontier-orchestrator hard-fail path per DAG contract: report captain directly, no separate reviewer escalation needed since I already act as inline frontier reviewer. Avoids masking an infra/budget issue as a task-content failure.",
+      "reversible": true
+    }
+  ],
   "knowledgeDelta": []
 }
