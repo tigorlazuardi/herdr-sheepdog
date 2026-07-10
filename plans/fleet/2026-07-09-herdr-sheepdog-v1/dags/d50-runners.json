@@ -2,7 +2,7 @@
   "dagId": "d50-runners",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d50-runners",
-  "updatedAt": "2026-07-10T12:28:31.537763+00:00",
+  "updatedAt": "2026-07-10T12:35:00Z",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -108,6 +108,12 @@
       "context": "attempt_guard.go adds a process-local, semaphore-keyed observation guard that permanently suppresses a repeat attempt for an identical (episodeID, identity, evidence) key once it has successfully injected once, for the lifetime of the sharing *recovery.InjectionSemaphore instance. This is safe and necessary for this DAGs same-process concurrent-runner integration test/scenario, and never activates in real deployment as specified (Hook Worker is a short-lived separate OS process per event, Reconcile Run is scheduler-invoked, Daemon is a separate long-lived process \u2014 each gets its own semaphore instance in production, per SPEC runtime topology).",
       "decision": "Accepted as scoped correctly for d50; recorded here so a FUTURE dag (CLI/daemon-process wiring) does not accidentally share one InjectionSemaphore across multiple long-lived or repeatedly-invoked runner calls in the same process without revisiting whether a legitimate later retry (same episode, same evidence, hours later after real backoff) could be incorrectly suppressed forever by this guards permanent injected=true entry.",
       "rationale": "Flagging a real but out-of-current-scope correctness caveat for future integration work, without blocking t03 acceptance, since it does not affect the actual cross-process safety mechanism (DB-backed recovery lease) that SPEC relies on.",
+      "reversible": true
+    },
+    {
+      "context": "Worker commit eb70a26 (fix(runner): suppress duplicate concurrent injections, t03-concurrent) added internal/runner/attempt_guard.go with a process-global in-memory guard keyed on episode identity that latched injected=true PERMANENTLY (never evicted on success), which orchestrator inline-frontier review caught via a probe test: it silently blocked all legitimate future retry cycles for an episode after its first-ever injection in a long-lived process (contradicts SPEC configurable retry_policy.max_attempts/backoff_sequence, a core product feature).",
+      "decision": "Rejected eb70a26 as-is; dispatched a fix requiring the guard key to be scoped to the episode's current attempt-cycle/generation (e.g. attempts count read from DB) rather than a permanent injected-forever latch, so concurrent same-cycle observers still collapse to one injection but legitimate later due-cycles get their own real attempt. Required a new regression test proving the fix (two full attempt cycles through the same semaphore instance must produce two injections, not one).",
+      "rationale": "Silently disabling the retry-policy feature after first injection is a severe correctness/safety regression, not an acceptable tradeoff for closing the concurrent double-injection race; the fix must distinguish same-cycle concurrency from cross-cycle legitimate retries.",
       "reversible": true
     }
   ],
