@@ -1,6 +1,6 @@
 ---
 name: go-jet-qrm-state-queries
-description: Write, refactor, or review herdr-sheepdog state database queries using Go-Jet SQL builders and Query Result Mapping (QRM). Use whenever touching internal/state domain queries, Go-Jet generated tables/models, qrm loads, or replacing raw SQL in the state package.
+description: Write, refactor, or review herdr-sheepdog state database queries using Go-Jet SQL builders, Query Result Mapping (QRM), and Jet custom expressions/functions/operators. Use whenever touching internal/state domain queries, Go-Jet generated tables/models, qrm loads, replacing raw SQL in the state package, or needing a SQL function/operator Jet does not support directly.
 ---
 
 # Go-Jet + QRM state queries
@@ -111,6 +111,46 @@ stmt := table.RecoveryLease.
 ```
 
 Check generated SQL with `stmt.DebugSql()` only while debugging; do not commit debug prints.
+
+## Custom functions and unsupported operators
+
+Follow Go-Jet FAQ: <https://github.com/go-jet/jet/wiki/FAQ#how-to-use-customor-currently-unsupported-functions-and-operators>.
+
+Fallback ladder, in order:
+
+1. **Scalar function:** wrap Jet `Func` and cast to the right expression type.
+
+   ```go
+   func SQLITE_DATETIME(value StringExpression) StringExpression {
+       return StringExp(Func("datetime", value))
+   }
+   ```
+
+   Use when the function returns one scalar value and can appear in projection, condition, or assignment.
+
+2. **Unsupported operator:** wrap `CustomExpression` + `Token`, returning the right expression type.
+
+   ```go
+   func ILIKE(lhs, rhs StringExpression) BoolExpression {
+       return BoolExp(CustomExpression(lhs, Token("ILIKE"), rhs))
+   }
+   ```
+
+3. **Raw expression fallback:** use `Raw(...).AS(...)` only when `Func` or `CustomExpression` cannot express the thing. Keep it as a single expression inside a Jet statement, not a whole raw statement.
+
+   ```go
+   SELECT(
+       Raw("datetime(#ts, '+1 hour')", RawArgs{"#ts": timestamp}).AS("shifted_at"),
+   )
+   ```
+
+4. **Raw statement fallback:** last resort only. It loses Jet type-safety and projection safety. For set-returning functions, Go-Jet FAQ permits `RawStatement` wrapped in a CTE, then joining the CTE from a normal Jet statement. In this repo, any `RawStatement` in runtime state code needs an inline comment explaining why the previous rungs failed and must be reviewed as a low-tolerance exception.
+
+Rules:
+- Keep custom helpers tiny and local to `internal/state` unless reused.
+- Return the narrowest Jet expression interface (`BoolExpression`, `StringExpression`, `IntegerExpression`, etc.).
+- Never use raw strings for ordinary column comparisons, updates, deletes, inserts, or loads.
+- Raw expression/statement aliases must still obey QRM mapping rules if loaded into a destination.
 
 ## Strictness
 
