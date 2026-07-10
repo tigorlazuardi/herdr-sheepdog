@@ -2,7 +2,7 @@
   "dagId": "d60-platform-plugin",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d60-platform-plugin",
-  "updatedAt": null,
+  "updatedAt": "2026-07-10T23:55:00Z",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -17,14 +17,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "778b3f93fa29f77af6299f345c7411580a3c165c",
+      "artifactPointer": "internal/plugin/{manifest.go,manifest.json,manifest_test.go}, Makefile(test-platform-plugin target)",
+      "reviewVerdict": "pass",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "go test ./internal/plugin/...",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t02-services",
@@ -61,7 +61,20 @@
       "acceptanceResult": null
     }
   ],
-  "assumptions": [],
+  "assumptions": [
+    {
+      "context": "t01-manifest: plugin manifest hook->command mapping and version guard bypass",
+      "decision": "All 4 pane-lifecycle hook events (pane.agent_status_changed, pane.agent_detected, pane.created, pane.moved) map to the existing `sheepdog check-now` CLI verb rather than a not-yet-existing dedicated `sheepdog hook` verb; ValidateAgainstBinary treats internal/version.Version's dev-build sentinel \"dev\" as an explicit bypass instead of requiring exact SemVer match.",
+      "rationale": "Wiring a fast-path Hook Worker CLI entrypoint that reads HERDR_PLUGIN_EVENT_JSON and calls internal/runner.RunHookWorker is CLI/runtime wiring, not manifest-contract work, and is out of t01's scope (internal/plugin + Makefile only) and not owned by any task in this DAG. Forcing exact-match version guards against the unreleased \"dev\" sentinel would make every local/dev build fail manifest validation before release tooling (ldflags -X injection) exists anywhere in the repo; no DAG in this fleet run currently owns that release-tooling wiring.",
+      "reversible": true
+    },
+    {
+      "context": "t01-manifest L2 needsDb=true flag vs actual package behavior",
+      "decision": "internal/plugin (t01) contains no SQLite-touching code (pure manifest data validation), so the 'real temp-file SQLite where needsDb=true' constraint does not bind for this task; no artificial DB usage was added.",
+      "rationale": "needsDb appears to be inherited/mirrored at DAG level across all three tasks rather than task-specific; t03's black-box integration test is where real temp-file SQLite is mandatorily exercised per the contract's explicit 'temp SQLite' wording.",
+      "reversible": true
+    }
+  ],
   "escalations": [],
   "knowledgeDelta": []
 }
