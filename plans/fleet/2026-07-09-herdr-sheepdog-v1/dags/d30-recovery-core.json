@@ -2,7 +2,7 @@
   "dagId": "d30-recovery-core",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d30-recovery-core",
-  "updatedAt": "2026-07-10T11:20:04Z",
+  "updatedAt": "2026-07-10T11:32:13Z",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -51,14 +51,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "de978aa",
+      "artifactPointer": "internal/recovery/core.go, internal/recovery/core_test.go, Makefile (test-recovery target)",
+      "reviewVerdict": "pass",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "make test-recovery",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     }
   ],
   "assumptions": [
@@ -83,6 +83,12 @@
       "context": "t02-safety confirmation-mismatch path: detector.Status returns evidence for a different target identity than the episode's own target during the post-injection confirmation check (structural anomaly, e.g. caller/detector bug, not a real target identity change already screened by pre-injection JIT revalidation).",
       "decision": "Treat as a failed confirmation (transition episode back to due, attempt already recorded as injected) rather than superseding the episode. Verified via inline frontier review: TestConfirmationSameTargetMismatchReturnsDue asserts state=due, attempts=1, last_outcome=injected.",
       "rationale": "Pre-injection JIT revalidation (revalidateJIT) is the SPEC-mandated identity/evidence/parked gate that must supersede on real identity drift; it already ran and passed before injection occurred here. A same-target mismatch surfacing only at the confirmation-status read is a caller/detector-scoping defect, not evidence the physical Recovery Target actually changed identity, so superseding (which discards the episode's automatic retry) would be an overreaction; falling back to due preserves the bounded retry loop and remains fail-closed (zero confirmation authorized, no needs_attention starvation).",
+      "reversible": true
+    },
+    {
+      "context": "Engine sweep worker-pool concurrency vs the existing global InjectionSemaphore (t02-safety, semaphore capacity 1).",
+      "decision": "Engine.WorkerCount() bounds coordination concurrency (lease acquisition + JIT revalidation + confirmation wait dispatched via a buffered-channel pool, default 4 clamped 1-8) independently of and layered on top of the existing InjectionSemaphore, which still serializes the single physical Inject() call regardless of pool size. Due-episode discovery uses an inline SQL query (state=due AND due_at IS NULL OR due_at<=now, ordered by due_at,id) directly in core.go since no state.* helper for this existed; each due episode gets an isolated SweepEpisodeResult entry (preallocated by index, no shared-slice races) and one episode failing (lease unavailable, JIT mismatch, injection error, confirmation mismatch) never blocks or drops other episodes in the same sweep.",
+      "rationale": "Matches contract requirement (\"concurrent pool default four/configurable one-eight and failure paths\") and keeps the safety-critical single-flight injection guarantee from t02-safety completely unchanged/untouched. Verified via inline frontier review: exact checkCommand green (make test-recovery), full go build/go vet/go test ./... regression-clean, plus an additional go test -race ./internal/recovery/... (not required by contract but run for extra confidence on new concurrent code) also race-clean.",
       "reversible": true
     }
   ],
