@@ -486,9 +486,6 @@ func wantsJSON(args []string) bool {
 		if arg == "--json" {
 			return true
 		}
-		if !strings.HasPrefix(arg, "-") {
-			continue
-		}
 	}
 	return false
 }

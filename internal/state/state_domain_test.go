@@ -269,7 +269,7 @@ func runAcquireLeaseHelper(t *testing.T) {
 	if err != nil {
 		t.Fatalf("helper open db: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	acquired, err := AcquireLease(context.Background(), db, testLeaseSpec(os.Getenv("SHEEPDOG_STATE_HOLDER")), testNow, 5*time.Minute)
 	if err != nil {
 		t.Fatalf("helper acquire lease: %v", err)

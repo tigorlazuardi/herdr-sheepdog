@@ -18,7 +18,7 @@ func TestMigrationUpFromFresh(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open migrated database: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	version := currentGooseVersion(t, db)
 	if version != LatestVersion() {
@@ -41,7 +41,7 @@ func TestMigrationIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second open: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	version := currentGooseVersion(t, db)
 	if version != LatestVersion() {
@@ -80,7 +80,7 @@ func TestSchemaTablesExist(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open migrated database: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	tables := tableNames(t, db)
 	for _, name := range []string{"goose_db_version", "recovery_lease", "failure_episode", "one_shot_override"} {
@@ -117,7 +117,7 @@ func TestNewerSchemaRejected(t *testing.T) {
 	}
 	futureVersion := LatestVersion() + 1
 	if _, err := db.Exec(`INSERT INTO goose_db_version (version_id, is_applied) VALUES (?, 1)`, futureVersion); err != nil {
-		db.Close()
+		_ = db.Close()
 		t.Fatalf("insert fake future goose version: %v", err)
 	}
 	if err := db.Close(); err != nil {
@@ -149,7 +149,7 @@ func TestNewerSchemaRejected(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open raw sqlite: %v", err)
 	}
-	defer raw.Close()
+	defer func() { _ = raw.Close() }()
 	if version := currentGooseVersion(t, raw); version != futureVersion {
 		t.Fatalf("goose version after rejected open = %d, want untouched future version %d", version, futureVersion)
 	}
@@ -180,7 +180,7 @@ func tableNames(t *testing.T, db *sql.DB) map[string]bool {
 	if err != nil {
 		t.Fatalf("query sqlite_master: %v", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	names := make(map[string]bool)
 	for rows.Next() {
@@ -202,7 +202,7 @@ func columnNames(t *testing.T, db *sql.DB, table string) map[string]bool {
 	if err != nil {
 		t.Fatalf("query table info for %s: %v", table, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	columns := make(map[string]bool)
 	for rows.Next() {

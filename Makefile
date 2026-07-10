@@ -1,8 +1,9 @@
 LOCAL_BIN := $(CURDIR)/.tmp/bin
 STATICCHECK := $(LOCAL_BIN)/staticcheck
 GOLANGCI_LINT := $(LOCAL_BIN)/golangci-lint
+CYCLONEDX_GOMOD := $(LOCAL_BIN)/cyclonedx-gomod
 
-.PHONY: build test test-state test-recovery test-runners test-platform-plugin test-herdr-cli test-adapters-capture verify fmt-check fmt vet staticcheck lint generate-check tools clean-tools
+.PHONY: build test test-state test-recovery test-runners test-platform-plugin test-herdr-cli test-adapters-capture verify fmt-check fmt vet staticcheck lint generate-check tools release-check clean-tools
 
 # Local verification tools live under .tmp/bin so make verify works on fresh clones
 # without relying on globally installed binaries.
@@ -83,6 +84,10 @@ generate-check:
 
 tools: $(STATICCHECK) $(GOLANGCI_LINT)
 
+release-check: $(CYCLONEDX_GOMOD)
+	@echo ">>> release-check"
+	CGO_ENABLED=0 go run ./cmd/release-check --sbom-tool $(CYCLONEDX_GOMOD)
+
 $(STATICCHECK):
 	mkdir -p $(LOCAL_BIN)
 	GOBIN=$(LOCAL_BIN) go install honnef.co/go/tools/cmd/staticcheck@latest
@@ -90,6 +95,10 @@ $(STATICCHECK):
 $(GOLANGCI_LINT):
 	mkdir -p $(LOCAL_BIN)
 	GOBIN=$(LOCAL_BIN) go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+
+$(CYCLONEDX_GOMOD):
+	mkdir -p $(LOCAL_BIN)
+	GOBIN=$(LOCAL_BIN) go install github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@latest
 
 clean-tools:
 	rm -rf $(LOCAL_BIN)

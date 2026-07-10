@@ -30,7 +30,7 @@ func main() {
 	if err != nil {
 		fatalf("open migrated temp state database: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	destDir := filepath.Join("gen")
 	if err := os.RemoveAll(destDir); err != nil {

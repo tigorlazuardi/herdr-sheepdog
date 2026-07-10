@@ -115,7 +115,7 @@ func Load(path string) (Config, error) {
 		}
 		return Config{}, &InvalidError{Path: path, Err: fmt.Errorf("open: %w", err)}
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	return Decode(f, path)
 }
 

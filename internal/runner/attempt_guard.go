@@ -117,7 +117,7 @@ func queryDueSweepObservations(ctx context.Context, db *sql.DB, now time.Time) (
 	if err != nil {
 		return nil, fmt.Errorf("query due failure episodes: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var observations []sweepObservation
 	for rows.Next() {

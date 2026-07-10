@@ -11,7 +11,7 @@ func withImmediateTx(ctx context.Context, db *sql.DB, fn func(*sql.Conn) error) 
 	if err != nil {
 		return fmt.Errorf("get sqlite connection: %w", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	if _, err := conn.ExecContext(ctx, `BEGIN IMMEDIATE`); err != nil {
 		return fmt.Errorf("begin immediate transaction: %w", err)

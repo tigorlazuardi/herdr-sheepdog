@@ -1,0 +1,18 @@
+{
+  "darwin/amd64": {
+    "raw_bytes": 5536464,
+    "gzip_bytes": 2262069
+  },
+  "darwin/arm64": {
+    "raw_bytes": 5208258,
+    "gzip_bytes": 2097199
+  },
+  "linux/amd64": {
+    "raw_bytes": 5439650,
+    "gzip_bytes": 2240031
+  },
+  "linux/arm64": {
+    "raw_bytes": 5177506,
+    "gzip_bytes": 2029776
+  }
+}

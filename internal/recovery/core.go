@@ -119,7 +119,7 @@ func (e *Engine) queryDueEpisodes(ctx context.Context, now time.Time) ([]string,
 	if err != nil {
 		return nil, fmt.Errorf("query due failure episodes: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var episodeIDs []string
 	for rows.Next() {

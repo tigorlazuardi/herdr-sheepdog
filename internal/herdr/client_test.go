@@ -94,8 +94,7 @@ func TestSubscriptionStreamsReconnectsAndSnapshotsBeforeResubscribe(t *testing.T
 	var mu sync.Mutex
 	var requests []requestRecord
 	var firstSub *fakeherdr.Connection
-	var secondSub chan *fakeherdr.Connection
-	secondSub = make(chan *fakeherdr.Connection, 1)
+	secondSub := make(chan *fakeherdr.Connection, 1)
 
 	server := startFake(t, func(conn *fakeherdr.Connection, payload json.RawMessage) error {
 		var req struct {

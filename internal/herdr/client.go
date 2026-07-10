@@ -66,7 +66,7 @@ func (c *Client) Call(ctx context.Context, method Method, params any, result any
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	request := Request{
 		ID:     c.nextRequestID(),
@@ -166,7 +166,7 @@ func (c *Client) runSubscription(ctx context.Context, method Method, params Subs
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	done := make(chan struct{})
 	go func() {
