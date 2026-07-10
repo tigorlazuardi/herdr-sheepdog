@@ -2,7 +2,7 @@
   "dagId": "d60-platform-plugin",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d60-platform-plugin",
-  "updatedAt": "2026-07-10T23:55:00Z",
+  "updatedAt": "2026-07-11T00:20:00Z",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -34,14 +34,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "7c69d21f5ce7c64f511904ab5d688049bcde9ca3",
+      "artifactPointer": "internal/platform/{platform.go,platform_test.go}, internal/command/{command.go,integration_test.go} (scheduler setup/status/remove wiring)",
+      "reviewVerdict": "pass",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "go test ./internal/platform/...",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t03-stable-binary",
@@ -72,6 +72,12 @@
       "context": "t01-manifest L2 needsDb=true flag vs actual package behavior",
       "decision": "internal/plugin (t01) contains no SQLite-touching code (pure manifest data validation), so the 'real temp-file SQLite where needsDb=true' constraint does not bind for this task; no artificial DB usage was added.",
       "rationale": "needsDb appears to be inherited/mirrored at DAG level across all three tasks rather than task-specific; t03's black-box integration test is where real temp-file SQLite is mandatorily exercised per the contract's explicit 'temp SQLite' wording.",
+      "reversible": true
+    },
+    {
+      "context": "t02-services: native systemd smoke-test isolation strategy",
+      "decision": "Native systemd smoke tests (both internal/platform's TestNativeSystemdSmoke and internal/command's black-box CLI scheduler test) point XDG_CONFIG_HOME at the REAL $XDG_RUNTIME_DIR (e.g. /run/user/1000) instead of a fake temp directory, while production ResolvePaths/Manager code is untouched and still resolves the persistent $XDG_CONFIG_HOME/systemd/user or $HOME/.config/systemd/user location.",
+      "rationale": "Empirically verified: `systemctl --user` is a control client for the already-running per-user systemd manager daemon (started at login with the real environment); overriding XDG_CONFIG_HOME only for the systemctl client process does not change which directories the live daemon searches for units, so a fake temp XDG_CONFIG_HOME produces unit files the daemon can never find (confirmed via direct reproduction: 'Unit could not be found', is-active returned inactive/exit 4). $XDG_RUNTIME_DIR/systemd/user is a real, always-present, per-session directory that the live daemon does actively watch and load from (confirmed end-to-end: setup->status reports Active:true, remove cleans up the resulting real ~/.config/systemd/user/timers.target.wants/ symlink via `systemctl --user disable --now`, which was independently verified to leave no stray unit behind after the test run). This is a test-isolation-only fix; it does not change any product behavior or persisted install location.",
       "reversible": true
     }
   ],
