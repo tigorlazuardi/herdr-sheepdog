@@ -2,7 +2,7 @@
   "dagId": "d70-release-acceptance",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d70-release-acceptance",
-  "updatedAt": "2026-07-11T02:36:00+07:00",
+  "updatedAt": "2026-07-11T02:43:23+07:00",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -51,14 +51,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "0e177d2674ce33cbae1a11f57e6ea6805e37eaee",
+      "artifactPointer": "Makefile (acceptance target), internal/command/real_herdr_smoke_test.go",
+      "reviewVerdict": "pass (inline frontier)",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "make verify && make acceptance",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     }
   ],
   "assumptions": [
@@ -79,8 +79,19 @@
       "decision": "Added `toolchain go1.26.5` to go.mod (matches CI go-version pin); fixed real stdlib vuln GO-2026-5856 (crypto/tls ECH leak) present under go1.26.4 by moving to the pinned toolchain. License policy treats MPL-2.0 as notice-required-but-allowed (weak, file-level copyleft, unmodified library use is MIT-distribution-compatible); GPL/AGPL/LGPL remain fail-closed blocked (none found across 107 audited modules). 'Checksum-only installer contract' implemented as a reusable fail-closed SHA256 verify-before-install function/test pair (internal/release.VerifyChecksum) against t01's dist/checksums.txt format, not a speculative install script, since no installer binary exists in this repo (distribution is via Herdr plugin manifest).",
       "rationale": "Real vuln scan result required a genuine fix, not suppression. Installer contract scoped to what's real/testable now; a shell installer would be speculative infra ahead of need.",
       "reversible": true
+    },
+    {
+      "context": "t03-acceptance: SPEC.mdx line 288 acceptance scenario (Hook Worker + scheduled Reconcile Run + optional Daemon concurrently against fake Herdr, exactly one injection) and black-box CLI/scheduler-contract/real-temp-SQLite coverage already existed pre-t03 in internal/runner/concurrent_test.go and internal/command/{integration_test.go,stable_scheduler_integration_test.go} from earlier DAGs (d50-runners, d60-platform-plugin). t03's real remaining scope was: (1) a missing `make acceptance` Makefile target wiring those packages plus release gates (make release-check, make supply-chain-check) as prerequisites, and (2) a missing optional real-Herdr smoke test.",
+      "decision": "Added `make acceptance: release-check supply-chain-check` target running `go test -count=1 ./internal/command/... ./internal/runner/...` after the release gates, and added internal/command/real_herdr_smoke_test.go (TestRealHerdrSmokeCheckNow), skip-by-default unless SHEEPDOG_REAL_HERDR_SOCKET env var is set. Deliberately did NOT wire cmd/sheepdog's check-now command to internal/runner.RunHookWorker/RunReconcile or the state DB (checkNowCommand today only calls Herdr session.snapshot). That wiring is a genuine cross-DAG product gap -- check-now is both the Hook Worker and scheduled Reconcile Run entrypoint per plugin/manifest.json and internal/platform ExecStart, but no DAG in this fleet (checked d10/d20/d30/d40/d50/d60 contracts) was ever assigned to close that loop -- and closing it (DB open/migrate, real Clock, real Injector via internal/inject+adapter+capture, semaphore lifetime, hook-event-JSON parsing) is a large new feature outside an acceptance-testing task's Touches boundary.",
+      "rationale": "Contract's Touches boundary for t03 is 'capability-specific packages/tests/config named by task; avoid unrelated product areas'. Building the CLI-to-runner wiring would have been substantial uncontrolled scope creep for a task whose job is to assemble/verify acceptance testing, not add a new product feature. Recommend a future DAG (e.g. d80-cli-runner-wiring) to wire check-now to the real recovery engine; flagged here for captain visibility.",
+      "reversible": true
     }
   ],
   "escalations": [],
-  "knowledgeDelta": []
+  "knowledgeDelta": [
+    {
+      "status": "proposed",
+      "summary": "Product gap: cmd/sheepdog check-now (Hook Worker + scheduled Reconcile Run entrypoint per plugin/manifest.json and platform.go systemd ExecStart) is not wired to internal/runner.RunHookWorker/RunReconcile or the state DB -- it only calls Herdr session.snapshot today. No DAG in fleet 2026-07-09-herdr-sheepdog-v1 was assigned this wiring (checked d10/d20/d30/d40/d50/d60 contracts). Recommend a future DAG to close this loop before real-world release; internal/runner's concurrent scenario proves the underlying engine works, only the CLI plumbing is missing."
+    }
+  ]
 }
