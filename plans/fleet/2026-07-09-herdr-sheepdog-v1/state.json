@@ -2,7 +2,7 @@
   "runName": "2026-07-09-herdr-sheepdog-v1",
   "schemaVersion": 2,
   "createdAt": null,
-  "updatedAt": "2026-07-09T21:58:53+07:00",
+  "updatedAt": "2026-07-11T02:46:30+07:00",
   "baseBranch": "main",
   "integrationBranch": "fleet/herdr-sheepdog-v1-integration",
   "branchStrategy": {
@@ -49,9 +49,9 @@
         "effectiveReviewer": "codex-reviewer"
       },
       "judge": {
-        "verdict": null,
-        "attempt": 0,
-        "lastArtifactPointer": null
+        "verdict": "pass",
+        "attempt": 1,
+        "lastArtifactPointer": "2b258303333d014c1522a992423ca514efb8dbf2 \u2014 .github/workflows/ci.yml, .golangci.yml, Makefile (generate-check fail-closed fix), README.md"
       }
     },
     {
@@ -71,9 +71,9 @@
         "effectiveReviewer": "codex-frontier-reviewer"
       },
       "judge": {
-        "verdict": null,
-        "attempt": 0,
-        "lastArtifactPointer": null
+        "verdict": "pass",
+        "attempt": 1,
+        "lastArtifactPointer": "432f5e16a988e6c10ff7b3c6e58e76711fb8fda6 \u2014 internal/observability/{logging,logging_test}.go, internal/command/{status,command,integration_test}.go, Makefile(test-herdr-cli); DAG head 64a2a94 (L2 DAG complete)"
       }
     },
     {
@@ -93,9 +93,9 @@
         "effectiveReviewer": "codex-frontier-reviewer"
       },
       "judge": {
-        "verdict": null,
-        "attempt": 0,
-        "lastArtifactPointer": null
+        "verdict": "pass",
+        "attempt": 1,
+        "lastArtifactPointer": "c6a47ba916a878f636d4050677f1888f8c275ad3 \u2014 internal/state/{leases,episodes,overrides,retention,types,time,tx,state_domain_test}.go, state.go (pragma order fix), Makefile (test-state); DAG head 3c7fee7 (L2 DAG complete)"
       }
     },
     {
@@ -116,9 +116,9 @@
         "effectiveReviewer": "codex-frontier-reviewer"
       },
       "judge": {
-        "verdict": null,
-        "attempt": 0,
-        "lastArtifactPointer": null
+        "verdict": "pass",
+        "attempt": 1,
+        "lastArtifactPointer": "fa539db"
       }
     },
     {
@@ -139,9 +139,9 @@
         "effectiveReviewer": "codex-frontier-reviewer"
       },
       "judge": {
-        "verdict": null,
-        "attempt": 0,
-        "lastArtifactPointer": null
+        "verdict": "pass",
+        "attempt": 1,
+        "lastArtifactPointer": "c680462 \u2014 HEAD, DAG completion bookkeeping commit"
       }
     },
     {
@@ -162,9 +162,9 @@
         "effectiveReviewer": "codex-frontier-reviewer"
       },
       "judge": {
-        "verdict": null,
-        "attempt": 0,
-        "lastArtifactPointer": null
+        "verdict": "pass",
+        "attempt": 1,
+        "lastArtifactPointer": "806c3f0 \u2014 internal/runner/{concurrent_test,attempt_guard,classify,daemon,hook}.go, Makefile(test-runners), internal/herdr/client_test.go; DAG head 4aa5f01 (L2 DAG complete)"
       }
     },
     {
@@ -185,9 +185,9 @@
         "effectiveReviewer": "codex-frontier-reviewer"
       },
       "judge": {
-        "verdict": null,
-        "attempt": 0,
-        "lastArtifactPointer": null
+        "verdict": "pass",
+        "attempt": 1,
+        "lastArtifactPointer": "bb29c5a \u2014 internal/platform/{stable.go,stable_test.go}, internal/command/{command.go,stable_scheduler_integration_test.go}, Makefile(test-platform-plugin); DAG head 1654c50 (L2 DAG complete)"
       }
     },
     {
@@ -208,48 +208,70 @@
         "effectiveReviewer": "codex-frontier-reviewer"
       },
       "judge": {
-        "verdict": null,
-        "attempt": 0,
-        "lastArtifactPointer": null
+        "verdict": "pass",
+        "attempt": 1,
+        "lastArtifactPointer": "0e177d2674ce33cbae1a11f57e6ea6805e37eaee \u2014 t03-acceptance: Makefile (acceptance target), internal/command/real_herdr_smoke_test.go; DAG head ddb0772 (L2 DAG complete)"
       }
     }
   ],
   "dagStatus": {
     "d00-foundation": {
-      "status": "running",
+      "status": "passed",
       "level2": "dags/d00-foundation.json"
     },
     "d10-herdr-config-cli": {
-      "status": "pending",
+      "status": "passed",
       "level2": "dags/d10-herdr-config-cli.json"
     },
     "d20-state-store": {
-      "status": "pending",
+      "status": "passed",
       "level2": "dags/d20-state-store.json"
     },
     "d30-recovery-core": {
-      "status": "pending",
+      "status": "passed",
       "level2": "dags/d30-recovery-core.json"
     },
     "d40-adapters-capture": {
-      "status": "pending",
+      "status": "passed",
       "level2": "dags/d40-adapters-capture.json"
     },
     "d50-runners": {
-      "status": "pending",
+      "status": "passed",
       "level2": "dags/d50-runners.json"
     },
     "d60-platform-plugin": {
-      "status": "pending",
+      "status": "passed",
       "level2": "dags/d60-platform-plugin.json"
     },
     "d70-release-acceptance": {
-      "status": "pending",
+      "status": "passed",
       "level2": "dags/d70-release-acceptance.json"
     }
   },
   "failedDags": [],
-  "knowledge": [],
+  "knowledge": [
+    {
+      "sourceDag": "d00-foundation",
+      "status": "promoted",
+      "kind": "rule",
+      "path": ".pi/rules/makefile-generate-check.md",
+      "title": "generate-check must hard-fail on go generate exit code, not drift snapshot alone"
+    },
+    {
+      "sourceDag": "d20-state-store",
+      "status": "promoted",
+      "kind": "rule",
+      "path": ".pi/rules/sqlite-pragma-order.md",
+      "title": "SQLite connections must set busy_timeout before journal_mode=WAL on every new connection"
+    },
+    {
+      "sourceDag": "d60-platform-plugin",
+      "status": "promoted",
+      "kind": "rule",
+      "path": ".pi/rules/systemd-user-smoke-test-hygiene.md",
+      "title": "Native systemd --user smoke tests must reset-failed transient units and target live XDG runtime dir"
+    }
+  ],
   "stopFlag": {
     "stopped": false,
     "reason": null,
