@@ -2,7 +2,7 @@
   "dagId": "d20-state-store",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d20-state-store",
-  "updatedAt": null,
+  "updatedAt": "2026-07-10T13:15:00+07:00",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -17,14 +17,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "f7ea59bffeb0b7e537ee53d16b7ce1dc9e27ddb8",
+      "artifactPointer": "internal/state/{state.go,state_test.go,migrations/0001_init.sql}, go.mod, go.sum",
+      "reviewVerdict": "pass",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "go test ./internal/state/... -run \"Test(Migration|Schema|Newer)\"",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t02-jet",
@@ -34,14 +34,14 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "medium",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "27a1740de196fca1c72a7c073d2519705c809d17",
+      "artifactPointer": "internal/state/generate.go, internal/state/internal/gen/main.go, internal/state/gen/{table,model}/*.go, internal/state/gen_test.go, go.mod, go.sum",
+      "reviewVerdict": "pass",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "make generate-check",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     },
     {
       "taskId": "t03-leases-retention",
@@ -51,17 +51,42 @@
       "worker": "codex-frontier-worker",
       "reviewer": "codex-frontier-reviewer",
       "thinking": "high",
-      "edgeGateStatus": "open",
-      "commitSha": null,
-      "artifactPointer": null,
-      "reviewVerdict": null,
+      "edgeGateStatus": "passed",
+      "commitSha": "c6a47ba916a878f636d4050677f1888f8c275ad3",
+      "artifactPointer": "internal/state/{leases.go,episodes.go,overrides.go,retention.go,types.go,time.go,tx.go,state_domain_test.go}, internal/state/state.go (pragma order fix), Makefile (test-state target)",
+      "reviewVerdict": "pass",
       "needsDb": true,
       "needsBrowser": false,
       "checkCommand": "make test-state",
-      "acceptanceResult": null
+      "acceptanceResult": "pass"
     }
   ],
-  "assumptions": [],
+  "assumptions": [
+    {
+      "context": "t03: SPEC does not specify whether recovery_lease acquisition must be OS-process-atomic under SQLite WAL busy contention, only that it must be exclusive per target.",
+      "decision": "Used a single atomic `INSERT ... ON CONFLICT(target_id) DO UPDATE ... WHERE expires_at <= ?` inside a BEGIN IMMEDIATE short transaction; RowsAffected==1 signals the caller won the lease.",
+      "rationale": "Guarantees exactly-one-winner under concurrent OS processes without a read-then-write race window.",
+      "reversible": true
+    },
+    {
+      "context": "t03: original t01 configureSQLite() set PRAGMA journal_mode=WAL before PRAGMA busy_timeout, so a brand-new connection had busy_timeout=0 (SQLite default) while performing the WAL-mode conversion, causing 'database is locked (261)' under real multiprocess contention (~40% flake rate observed in the new multiprocess lease test).",
+      "decision": "Reordered configureSQLite to set PRAGMA busy_timeout first, then journal_mode=WAL, then foreign_keys=ON. Verified 35 consecutive make test-state runs (15 by orchestrator + 20 by worker) with zero failures after the fix.",
+      "rationale": "This is exactly the busy-handling behavior t03's contract requires the multiprocess test to prove; fixing it is in-scope, not scope creep, since it was a latent bug only exposed by t03's new real-process test.",
+      "reversible": true
+    },
+    {
+      "context": "t03: SPEC states completed episode metadata retention is 30 days or 1000 episodes, active and Needs Attention episodes retained.",
+      "decision": "Retention-terminal set = {confirmed, acknowledged, superseded, cancelled}; needs_attention is explicitly excluded from purge eligibility regardless of age, only becoming eligible after explicit acknowledgement transitions it to 'acknowledged'.",
+      "rationale": "Matches SPEC user story 45: 'active and Needs Attention episodes excluded from automatic purge.'",
+      "reversible": true
+    },
+    {
+      "context": "t03: SPEC does not state whether a new One-Shot Override should replace or be rejected when a prior unconsumed override exists on the same episode.",
+      "decision": "Reject creation with ErrOverrideAlreadyPending when an unconsumed override already exists for the episode; caller must consume or explicitly manage the existing one first.",
+      "rationale": "Avoids silently changing timing behind the operator's back; makes duplicate override intent an explicit, visible error rather than silent replacement.",
+      "reversible": true
+    }
+  ],
   "escalations": [],
   "knowledgeDelta": []
 }
