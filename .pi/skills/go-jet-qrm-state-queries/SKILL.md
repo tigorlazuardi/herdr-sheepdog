@@ -199,7 +199,7 @@ stmt := SELECT(projection).FROM(table.FailureEpisode)
 ```
 
 Rules:
-- Prefer static projections (`AllColumns` or explicit columns) unless caller truly needs dynamic output.
+- Use dynamic projections only when required by variable caller output; otherwise prefer static projections (`AllColumns` or explicit columns).
 - Dynamic projection must be allowlist-only; unknown column names are ignored or rejected before statement build.
 - QRM destination must match every possible projection. If projection varies, use a custom destination with pointer fields or split into static queries.
 - Never use raw SQL to splice column names.
