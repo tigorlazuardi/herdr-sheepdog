@@ -221,16 +221,18 @@ func (r *daemonRunner) classifyCreateAndAttempt(ctx context.Context, sessionID, 
 	if !dueNow {
 		return nil
 	}
-	attempt, attemptErr := recovery.RunLeasedAttempt(ctx, r.spec.DB, recovery.AttemptSpec{
-		EpisodeID:  episodeID,
-		HolderID:   r.spec.HolderID,
-		RunnerKind: state.RunnerKindDaemon,
-		LeaseTTL:   r.spec.LeaseTTL,
-		Config:     r.spec.Config,
-		Clock:      r.clock,
-		Detector:   r.detector,
-		Injector:   r.spec.Injector,
-		Semaphore:  r.spec.Semaphore,
+	attempt, attemptErr, _ := runLeasedAttemptOnceForObservation(ctx, r.spec.Semaphore, observationAttemptKey(episodeID, candidate), func() (recovery.AttemptResult, error) {
+		return recovery.RunLeasedAttempt(ctx, r.spec.DB, recovery.AttemptSpec{
+			EpisodeID:  episodeID,
+			HolderID:   r.spec.HolderID,
+			RunnerKind: state.RunnerKindDaemon,
+			LeaseTTL:   r.spec.LeaseTTL,
+			Config:     r.spec.Config,
+			Clock:      r.clock,
+			Detector:   r.detector,
+			Injector:   r.spec.Injector,
+			Semaphore:  r.spec.Semaphore,
+		})
 	})
 	if attempt.Injected {
 		result.Attempted++

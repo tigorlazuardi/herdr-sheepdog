@@ -91,16 +91,18 @@ func RunHookWorker(ctx context.Context, spec HookWorkerSpec) (HookWorkerResult, 
 	if spec.Injector == nil {
 		return result, fmt.Errorf("injector is required for due hook episode")
 	}
-	attempt, attemptErr := recovery.RunLeasedAttempt(ctx, spec.DB, recovery.AttemptSpec{
-		EpisodeID:  episodeID,
-		HolderID:   spec.HolderID,
-		RunnerKind: state.RunnerKindHookWorker,
-		LeaseTTL:   spec.LeaseTTL,
-		Config:     spec.Config,
-		Clock:      clk,
-		Detector:   spec.Detector,
-		Injector:   spec.Injector,
-		Semaphore:  spec.Semaphore,
+	attempt, attemptErr, _ := runLeasedAttemptOnceForObservation(ctx, spec.Semaphore, observationAttemptKey(episodeID, candidate), func() (recovery.AttemptResult, error) {
+		return recovery.RunLeasedAttempt(ctx, spec.DB, recovery.AttemptSpec{
+			EpisodeID:  episodeID,
+			HolderID:   spec.HolderID,
+			RunnerKind: state.RunnerKindHookWorker,
+			LeaseTTL:   spec.LeaseTTL,
+			Config:     spec.Config,
+			Clock:      clk,
+			Detector:   spec.Detector,
+			Injector:   spec.Injector,
+			Semaphore:  spec.Semaphore,
+		})
 	})
 	result.Attempt = attempt
 	result.AttemptErr = attemptErr

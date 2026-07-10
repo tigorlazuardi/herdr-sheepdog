@@ -93,7 +93,7 @@ func RunReconcile(ctx context.Context, spec ReconcileSpec) (ReconcileResult, err
 			}
 		}
 	}
-	engine, err := recovery.NewEngine(spec.DB, recovery.EngineSpec{
+	sweep, err := runGuardedSweep(ctx, spec.DB, recovery.EngineSpec{
 		HolderID:    spec.HolderID,
 		RunnerKind:  state.RunnerKindReconcileRun,
 		LeaseTTL:    spec.LeaseTTL,
@@ -104,10 +104,6 @@ func RunReconcile(ctx context.Context, spec ReconcileSpec) (ReconcileResult, err
 		Injector:    spec.Injector,
 		Semaphore:   spec.Semaphore,
 	})
-	if err != nil {
-		return result, err
-	}
-	sweep, err := engine.RunSweep(ctx)
 	result.Sweep = sweep
 	return result, err
 }
