@@ -112,6 +112,55 @@ stmt := table.RecoveryLease.
 
 Check generated SQL with `stmt.DebugSql()` only while debugging; do not commit debug prints.
 
+## Expressions quick reference
+
+Follow Go-Jet Expressions wiki: <https://github.com/go-jet/jet/wiki/Expressions>.
+
+Use typed expressions, not strings. If code does not compile, Jet found a type mismatch before runtime.
+
+Common state-query constructors:
+- `String(value)` for SQLite text timestamps, IDs, enums, runner kinds, pane IDs.
+- `Int(value)` / `Int64(value)` for counters, limits, schema-ish numeric values.
+- `Bool(value)` for boolean logic where present.
+- `NULL` for SQL null and `DEFAULT` when inserting defaulted columns.
+- `STAR` only for count/debug patterns; prefer generated columns for QRM loads.
+
+Common operators:
+- Comparisons: `EQ`, `NOT_EQ`, `LT`, `LT_EQ`, `GT`, `GT_EQ`, `BETWEEN`, `NOT_BETWEEN`.
+- Boolean composition: method `AND`/`OR` for short clauses; global `AND(...)` / `OR(...)` for readable multi-line conditions.
+- String matching: `LIKE`, `NOT_LIKE` when actually needed; avoid ad-hoc unsupported operators unless wrapped as below.
+- Arithmetic: `ADD`, `SUB`, `MUL`, `DIV`, `MOD` for counters/attempts when needed.
+- Row tuples: `ROW(a, b).IN(ROW(...), ROW(...))` for composite-key conditions.
+
+Type wrappers vs SQL casts:
+- `StringExp(exp)`, `IntExp(exp)`, `BoolExp(exp)`, etc. tell Go-Jet the expression type without changing generated SQL.
+- `CAST(exp).AS_TEXT()`, `CAST(exp).AS_INTEGER()`, etc. generate an actual SQL `CAST`.
+- Use wrappers for scalar subqueries/custom expressions whose type Jet cannot infer; use `CAST` only when SQLite must convert at runtime.
+
+Dynamic clauses:
+
+```go
+condition := Bool(true)
+if targetID != "" {
+    condition = condition.AND(table.FailureEpisode.TargetID.EQ(String(targetID)))
+}
+if state != "" {
+    condition = condition.AND(table.FailureEpisode.State.EQ(String(state)))
+}
+```
+
+```go
+projection := ProjectionList{table.FailureEpisode.ID, table.FailureEpisode.State}
+if includeTiming {
+    projection = append(projection, table.FailureEpisode.DueAt)
+}
+```
+
+QRM alias rule:
+- Generated columns already alias as `table.column` and map to generated model fields.
+- Custom expressions must use `.AS(...)` with an alias matching the destination field/tag.
+- Raw expressions loaded by QRM still need correct aliases; no alias means no reliable mapping.
+
 ## Custom functions and unsupported operators
 
 Follow Go-Jet FAQ: <https://github.com/go-jet/jet/wiki/FAQ#how-to-use-customor-currently-unsupported-functions-and-operators>.
