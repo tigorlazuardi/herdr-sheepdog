@@ -29,7 +29,7 @@ test-runners:
 
 test-platform-plugin:
 	@echo ">>> test-platform-plugin"
-	CGO_ENABLED=0 go test -count=1 ./internal/plugin/...
+	CGO_ENABLED=0 go test -count=1 ./internal/plugin/... ./internal/platform/... ./internal/command/...
 
 test-herdr-cli:
 	@echo ">>> test-herdr-cli"

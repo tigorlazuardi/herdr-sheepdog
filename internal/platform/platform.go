@@ -135,9 +135,12 @@ type Preview struct {
 }
 
 type Status struct {
-	Installed bool   `json:"installed"`
-	Active    bool   `json:"active"`
-	Detail    string `json:"detail"`
+	Installed   bool   `json:"installed"`
+	Active      bool   `json:"active"`
+	Drifted     bool   `json:"drifted"`
+	StableHash  string `json:"stable_hash,omitempty"`
+	CurrentHash string `json:"current_hash,omitempty"`
+	Detail      string `json:"detail"`
 }
 
 func (m Manager) Preview(cfg ServiceConfig) (Preview, error) {

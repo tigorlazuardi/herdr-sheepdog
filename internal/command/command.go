@@ -213,12 +213,11 @@ func captureCommand(w io.Writer) *cli.Command {
 }
 
 func schedulerCommand(w io.Writer) *cli.Command {
-	update := stubSubcommands("scheduler", []string{"update"})[0]
 	return &cli.Command{Name: "scheduler", Usage: "manage external Reconcile Run scheduler", Commands: []*cli.Command{
 		schedulerSetupCommand(w),
 		schedulerStatusCommand(w),
 		schedulerRemoveCommand(w),
-		update,
+		schedulerUpdateCommand(w),
 	}}
 }
 
@@ -226,7 +225,7 @@ func schedulerSetupCommand(w io.Writer) *cli.Command {
 	return &cli.Command{Name: "setup", Usage: "install the external Reconcile Run scheduler", Flags: []cli.Flag{
 		&cli.BoolFlag{Name: "yes", Usage: "apply without interactive confirmation"},
 	}, Action: func(ctx context.Context, c *cli.Command) error {
-		manager, cfg, err := schedulerManagerConfig()
+		manager, cfg, _, _, _, err := schedulerManagerConfig(ctx, true)
 		if err != nil {
 			return schedulerExitError(err)
 		}
@@ -255,7 +254,7 @@ func schedulerSetupCommand(w io.Writer) *cli.Command {
 
 func schedulerStatusCommand(w io.Writer) *cli.Command {
 	return &cli.Command{Name: "status", Usage: "show external Reconcile Run scheduler status", Action: func(ctx context.Context, c *cli.Command) error {
-		manager, _, err := schedulerManagerConfig()
+		manager, _, stateDir, sourcePath, _, err := schedulerManagerConfig(ctx, false)
 		if err != nil {
 			return schedulerExitError(err)
 		}
@@ -263,13 +262,20 @@ func schedulerStatusCommand(w io.Writer) *cli.Command {
 		if err != nil {
 			return schedulerExitError(err)
 		}
+		drifted, stableHash, currentHash, err := platform.DetectDrift(stateDir, sourcePath)
+		if err != nil {
+			return schedulerExitError(err)
+		}
+		status.Drifted = drifted
+		status.StableHash = stableHash
+		status.CurrentHash = currentHash
 		if c.Bool("json") {
 			return json.NewEncoder(w).Encode(struct {
 				SchemaVersion int             `json:"schema_version"`
 				Scheduler     platform.Status `json:"scheduler"`
 			}{SchemaVersion: 1, Scheduler: status})
 		}
-		if _, err := fmt.Fprintf(w, "Installed: %t\nActive: %t\n", status.Installed, status.Active); err != nil {
+		if _, err := fmt.Fprintf(w, "Installed: %t\nActive: %t\nDrifted: %t\n", status.Installed, status.Active, status.Drifted); err != nil {
 			return err
 		}
 		if status.Detail != "" {
@@ -284,7 +290,7 @@ func schedulerRemoveCommand(w io.Writer) *cli.Command {
 	return &cli.Command{Name: "remove", Usage: "remove the external Reconcile Run scheduler", Flags: []cli.Flag{
 		&cli.BoolFlag{Name: "yes", Usage: "remove without interactive confirmation"},
 	}, Action: func(ctx context.Context, c *cli.Command) error {
-		manager, cfg, err := schedulerManagerConfig()
+		manager, cfg, _, _, _, err := schedulerManagerConfig(ctx, true)
 		if err != nil {
 			return schedulerExitError(err)
 		}
@@ -311,18 +317,65 @@ func schedulerRemoveCommand(w io.Writer) *cli.Command {
 	}}
 }
 
-func schedulerManagerConfig() (platform.Manager, platform.ServiceConfig, error) {
+func schedulerUpdateCommand(w io.Writer) *cli.Command {
+	return &cli.Command{Name: "update", Usage: "update the stable scheduler binary and scheduler definition", Flags: []cli.Flag{
+		&cli.BoolFlag{Name: "yes", Usage: "apply without interactive confirmation"},
+	}, Action: func(ctx context.Context, c *cli.Command) error {
+		manager, cfg, _, _, changed, err := schedulerManagerConfig(ctx, true)
+		if err != nil {
+			return schedulerExitError(err)
+		}
+		preview, err := manager.Preview(cfg)
+		if err != nil {
+			return schedulerExitError(err)
+		}
+		if err := printSchedulerPreview(w, preview); err != nil {
+			return err
+		}
+		ok, err := confirmScheduler(c, w)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			_, err = fmt.Fprintln(w, "aborted, no changes made")
+			return err
+		}
+		if _, err := manager.Setup(ctx, cfg); err != nil {
+			return schedulerExitError(err)
+		}
+		if changed {
+			_, err = fmt.Fprintln(w, "Scheduler binary updated; ExecStart now points at the stable binary.")
+			return err
+		}
+		_, err = fmt.Fprintln(w, "Scheduler already up to date; ExecStart points at the stable binary.")
+		return err
+	}}
+}
+
+func schedulerManagerConfig(ctx context.Context, ensureStable bool) (platform.Manager, platform.ServiceConfig, string, string, bool, error) {
 	osName, err := platform.DetectOS(runtime.GOOS)
 	if err != nil {
-		return platform.Manager{}, platform.ServiceConfig{}, err
+		return platform.Manager{}, platform.ServiceConfig{}, "", "", false, err
 	}
-	binaryPath, err := os.Executable()
+	sourcePath, err := os.Executable()
 	if err != nil {
-		return platform.Manager{}, platform.ServiceConfig{}, fmt.Errorf("discover executable path: %w", err)
+		return platform.Manager{}, platform.ServiceConfig{}, "", "", false, fmt.Errorf("discover executable path: %w", err)
+	}
+	stateDir := os.Getenv(platform.EnvStateDir)
+	if stateDir == "" {
+		return platform.Manager{}, platform.ServiceConfig{}, "", "", false, fmt.Errorf("%s is required for scheduler setup/update/status", platform.EnvStateDir)
+	}
+	stablePath := platform.StableBinaryPath(stateDir)
+	changed := false
+	if ensureStable {
+		stablePath, changed, _, err = platform.EnsureStableBinary(ctx, sourcePath, stateDir)
+		if err != nil {
+			return platform.Manager{}, platform.ServiceConfig{}, "", "", false, err
+		}
 	}
 	manager := platform.Manager{Runner: executor.RealRunner{}, OS: osName, Home: os.Getenv("HOME"), XDGConfigHome: os.Getenv("XDG_CONFIG_HOME")}
-	cfg := platform.ServiceConfig{BinaryPath: binaryPath, ConfigDir: os.Getenv(config.EnvConfigDir), StateDir: os.Getenv(platform.EnvStateDir), Interval: 5 * time.Minute}
-	return manager, cfg, nil
+	cfg := platform.ServiceConfig{BinaryPath: stablePath, ConfigDir: os.Getenv(config.EnvConfigDir), StateDir: stateDir, Interval: 5 * time.Minute}
+	return manager, cfg, stateDir, sourcePath, changed, nil
 }
 
 func printSchedulerPreview(w io.Writer, preview platform.Preview) error {
