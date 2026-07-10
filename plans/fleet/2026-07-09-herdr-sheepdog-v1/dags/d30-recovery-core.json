@@ -2,7 +2,7 @@
   "dagId": "d30-recovery-core",
   "schemaVersion": 2,
   "branch": "fleet/herdr-sheepdog-v1/d30-recovery-core",
-  "updatedAt": "2026-07-10T06:11:18Z",
+  "updatedAt": "2026-07-10T06:20:48Z",
   "reportsTo": "captain",
   "assignment": {
     "worker": "codex-frontier-worker",
@@ -80,6 +80,13 @@
       "reversible": true
     }
   ],
-  "escalations": [],
+  "escalations": [
+    {
+      "context": "t02-safety worker dispatch (codex-frontier-worker) hit HTTP 429 three consecutive times: first two usage-limit-reached (reset after 1m), third All-codex-accounts-reached-configured-quota-threshold (reset after 1h 13m 46s), observed ~2026-07-10T06:19:48Z. No code was written for t02; no partial or broken commit exists. Branch head remains c3df4d9 (t01-policy passed and signed off).",
+      "decision": "Hard-stop dispatching further codex-frontier-worker calls for this DAG run; report DAG status to captain now rather than blocking this session for over an hour. t01-policy edge gate remains passed and committed; t02-safety and t03-core-integration are undispatched, not failed on merits - resume is safe from HEAD c3df4d9 once codex capacity frees (ETA approximately 2026-07-10T07:33Z per provider message), reusing the same t02-safety worker prompt captured in this run.",
+      "rationale": "Rule 9: frontier-model orchestrator hard-fail reports captain directly; no indefinite spin. Vertical is fixed to codex per L2 assignment, so no cross-vertical substitution is appropriate.",
+      "reversible": true
+    }
+  ],
   "knowledgeDelta": []
 }
