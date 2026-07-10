@@ -137,7 +137,11 @@ Type wrappers vs SQL casts:
 - `CAST(exp).AS_TEXT()`, `CAST(exp).AS_INTEGER()`, etc. generate an actual SQL `CAST`.
 - Use wrappers for scalar subqueries/custom expressions whose type Jet cannot infer; use `CAST` only when SQLite must convert at runtime.
 
-Dynamic clauses:
+## Dynamic conditions
+
+Follow Go-Jet FAQ: <https://github.com/go-jet/jet/wiki/FAQ#how-to-construct-dynamic-condition>.
+
+Build optional filters by starting with `Bool(true)` and adding typed predicates. Use this only when conditions are actually dynamic; static queries should write the predicate directly.
 
 ```go
 condition := Bool(true)
@@ -147,7 +151,20 @@ if targetID != "" {
 if state != "" {
     condition = condition.AND(table.FailureEpisode.State.EQ(String(state)))
 }
+if dueBefore != "" {
+    condition = condition.AND(table.FailureEpisode.DueAt.LT_EQ(String(dueBefore)))
+}
+
+stmt := SELECT(table.FailureEpisode.AllColumns).
+    FROM(table.FailureEpisode).
+    WHERE(condition)
 ```
+
+Rules:
+- Prefer direct predicates for fixed conditions; dynamic condition helpers are not a default abstraction.
+- Every optional branch must append a typed Jet expression, never raw SQL text.
+- Empty-filter semantics must be explicit: `Bool(true)` means no filter; `Bool(false)` means match none.
+- Group complex conditions with global `AND(...)` / `OR(...)` when it makes precedence clearer.
 
 ```go
 projection := ProjectionList{table.FailureEpisode.ID, table.FailureEpisode.State}
