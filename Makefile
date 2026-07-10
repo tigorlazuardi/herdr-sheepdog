@@ -4,7 +4,7 @@ GOLANGCI_LINT := $(LOCAL_BIN)/golangci-lint
 CYCLONEDX_GOMOD := $(LOCAL_BIN)/cyclonedx-gomod
 GOVULNCHECK := $(LOCAL_BIN)/govulncheck
 
-.PHONY: build test test-state test-recovery test-runners test-platform-plugin test-herdr-cli test-adapters-capture verify fmt-check fmt vet staticcheck lint generate-check tools release-check supply-chain-check clean-tools
+.PHONY: build test test-state test-recovery test-runners test-platform-plugin test-herdr-cli test-adapters-capture verify fmt-check fmt vet staticcheck lint generate-check tools release-check supply-chain-check acceptance clean-tools
 
 # Local verification tools live under .tmp/bin so make verify works on fresh clones
 # without relying on globally installed binaries.
@@ -106,6 +106,10 @@ supply-chain-check: $(GOVULNCHECK)
 		git diff -- THIRD_PARTY_NOTICES.md go.mod go.sum; \
 		exit 1; \
 	fi
+
+acceptance: release-check supply-chain-check
+	@echo ">>> acceptance"
+	CGO_ENABLED=0 go test -count=1 ./internal/command/... ./internal/runner/...
 
 $(STATICCHECK):
 	mkdir -p $(LOCAL_BIN)
